@@ -26,7 +26,7 @@ func (s *sleepLog) sleep(_ context.Context, d time.Duration) error {
 }
 
 func apiKeyConfig(siteType, baseURL string) Config {
-	return Config{SiteID: 1, Type: siteType, BaseURL: baseURL, AuthType: constant.SiteAuthAPIKey, APIKey: fakesite.APIKey, UserID: fakesite.UserID}
+	return Config{SiteID: 1, Type: siteType, BaseURL: baseURL, AuthType: constant.SiteAuthAPIKey, APIKey: fakeAPIKey, UserID: fakeUserID}
 }
 
 func newTestAdapter(t *testing.T, cfg Config, sleeper *sleepLog) Adapter {
@@ -71,7 +71,7 @@ func TestFromSite(t *testing.T) {
 }
 
 func TestNewAPIAdapterChannelLifecycle(t *testing.T) {
-	site, srv := fakesite.New(t, "newapi")
+	site, srv := newFakeSite(t, "newapi")
 	a := newTestAdapter(t, apiKeyConfig(constant.SiteTypeNewAPI, srv.URL+"/"), nil)
 	ctx := context.Background()
 	assert.True(t, a.CanDelete())
@@ -136,7 +136,7 @@ func TestNewAPIAdapterChannelLifecycle(t *testing.T) {
 	var createCall *CallRecord
 	for i := range calls {
 		summary := calls[i].RequestSummary() + calls[i].ResponseSummary()
-		assert.NotContains(t, summary, fakesite.APIKey)
+		assert.NotContains(t, summary, fakeAPIKey)
 		assert.NotContains(t, summary, "sk-supplier-secret-0001")
 		if calls[i].Method == http.MethodPost && calls[i].Path == "/api/channel/" {
 			createCall = &calls[i]
@@ -151,31 +151,31 @@ func TestNewAPIAdapterChannelLifecycle(t *testing.T) {
 func TestPasswordAuthLoginAndRelogin(t *testing.T) {
 	for _, style := range []string{"cookie", "token"} {
 		t.Run(style, func(t *testing.T) {
-			site, srv := fakesite.New(t, "newapi")
-			site.LoginStyle = style
+			site, srv := newFakeSite(t, "newapi")
+			site.SetLoginStyle(style)
 			store := NewMemorySessionStore()
-			cfg := Config{SiteID: 9, Type: constant.SiteTypeNewAPI, BaseURL: srv.URL, AuthType: constant.SiteAuthPassword, Username: fakesite.Username, Password: fakesite.Password}
+			cfg := Config{SiteID: 9, Type: constant.SiteTypeNewAPI, BaseURL: srv.URL, AuthType: constant.SiteAuthPassword, Username: fakeUsername, Password: fakePassword}
 			ctx := context.Background()
 
 			a, err := New(cfg, Options{Sessions: store})
 			require.NoError(t, err)
 			_, err = a.ListChannels(ctx, ListOptions{})
 			require.NoError(t, err)
-			assert.Equal(t, 1, site.Logins)
+			assert.Equal(t, 1, site.Logins())
 
 			// a second adapter for the same site reuses the cached session
 			b, err := New(cfg, Options{Sessions: store})
 			require.NoError(t, err)
 			_, err = b.ListChannels(ctx, ListOptions{})
 			require.NoError(t, err)
-			assert.Equal(t, 1, site.Logins)
+			assert.Equal(t, 1, site.Logins())
 
 			// the remote session expires: 401 triggers exactly one re-login and the call succeeds
 			site.InvalidateSessions()
 			rec := NewRecorder()
 			_, err = b.ListChannels(WithRecorder(ctx, rec), ListOptions{})
 			require.NoError(t, err)
-			assert.Equal(t, 2, site.Logins)
+			assert.Equal(t, 2, site.Logins())
 
 			calls := rec.Calls()
 			require.Len(t, calls, 3) // 401, login, retry
@@ -183,7 +183,7 @@ func TestPasswordAuthLoginAndRelogin(t *testing.T) {
 			assert.Equal(t, "/api/user/login", calls[1].Path)
 			for _, c := range calls {
 				summary := c.RequestSummary() + c.ResponseSummary()
-				assert.NotContains(t, summary, fakesite.Password)
+				assert.NotContains(t, summary, fakePassword)
 				assert.NotContains(t, summary, "sess-1-abcdef")
 				assert.NotContains(t, summary, "sess-2-abcdef")
 			}
@@ -192,8 +192,8 @@ func TestPasswordAuthLoginAndRelogin(t *testing.T) {
 }
 
 func TestPasswordAuthWrongPassword(t *testing.T) {
-	_, srv := fakesite.New(t, "newapi")
-	a, err := New(Config{SiteID: 1, Type: constant.SiteTypeNewAPI, BaseURL: srv.URL, AuthType: constant.SiteAuthPassword, Username: fakesite.Username, Password: "wrong-pass"},
+	_, srv := newFakeSite(t, "newapi")
+	a, err := New(Config{SiteID: 1, Type: constant.SiteTypeNewAPI, BaseURL: srv.URL, AuthType: constant.SiteAuthPassword, Username: fakeUsername, Password: "wrong-pass"},
 		Options{Sessions: NewMemorySessionStore()})
 	require.NoError(t, err)
 	_, err = a.TestConnection(context.Background())
@@ -202,18 +202,18 @@ func TestPasswordAuthWrongPassword(t *testing.T) {
 }
 
 func TestRateLimitBackoff(t *testing.T) {
-	site, srv := fakesite.New(t, "newapi")
+	site, srv := newFakeSite(t, "newapi")
 	sleeper := &sleepLog{}
 	a := newTestAdapter(t, apiKeyConfig(constant.SiteTypeNewAPI, srv.URL), sleeper)
 	ctx := context.Background()
 
-	site.RateLimitNext, site.RetryAfter = 2, "61"
+	site.RateLimitNext(2, "61")
 	_, err := a.ListChannels(ctx, ListOptions{})
 	require.NoError(t, err)
 	assert.Equal(t, []time.Duration{61 * time.Second, 61 * time.Second}, sleeper.waits)
 
 	sleeper.waits = nil
-	site.RateLimitNext, site.RetryAfter = 10, ""
+	site.RateLimitNext(10, "")
 	_, err = a.ListChannels(ctx, ListOptions{})
 	require.Error(t, err)
 	assert.True(t, IsRemoteStatus(err, http.StatusTooManyRequests))
@@ -221,7 +221,7 @@ func TestRateLimitBackoff(t *testing.T) {
 }
 
 func TestMangoglowCreateWithSecurityGateway(t *testing.T) {
-	site, srv := fakesite.New(t, "mangoglow")
+	site, srv := newFakeSite(t, "mangoglow")
 	cfg := apiKeyConfig(constant.SiteTypeMangoglow, srv.URL)
 	cfg.Extra = []byte(`{"security_gateway":{"timeline":"LONG","country":"US"}}`)
 	a := newTestAdapter(t, cfg, nil)
@@ -249,8 +249,8 @@ func TestMangoglowCreateWithSecurityGateway(t *testing.T) {
 }
 
 func TestMangoglowCreatePollsAsyncBatch(t *testing.T) {
-	site, srv := fakesite.New(t, "mangoglow")
-	site.AsyncCreate, site.PollsUntilDone = true, 2
+	site, srv := newFakeSite(t, "mangoglow")
+	site.AsyncCreate(2)
 	a := newTestAdapter(t, apiKeyConfig(constant.SiteTypeMangoglow, srv.URL), nil)
 
 	res, err := a.CreateChannel(context.Background(), CreateRequest{Mode: ModeBatch, Channel: samplePayload("acme-mg", "sk-1-aaaaaaaa\nsk-2-bbbbbbbb")})
@@ -260,7 +260,7 @@ func TestMangoglowCreatePollsAsyncBatch(t *testing.T) {
 }
 
 func TestMangoglowCreateErrorCarriesCode(t *testing.T) {
-	_, srv := fakesite.New(t, "mangoglow")
+	_, srv := newFakeSite(t, "mangoglow")
 	// a plain new-api adapter against mangoglow omits the security gateway
 	a := newTestAdapter(t, apiKeyConfig(constant.SiteTypeNewAPI, srv.URL), nil)
 	_, err := a.CreateChannel(context.Background(), CreateRequest{Channel: samplePayload("x", "sk-x-aaaaaaaa")})
@@ -272,7 +272,7 @@ func TestMangoglowCreateErrorCarriesCode(t *testing.T) {
 }
 
 func TestMangoglowUpdate(t *testing.T) {
-	site, srv := fakesite.New(t, "mangoglow")
+	site, srv := newFakeSite(t, "mangoglow")
 	a := newTestAdapter(t, apiKeyConfig(constant.SiteTypeMangoglow, srv.URL), nil)
 	ctx := context.Background()
 	res, err := a.CreateChannel(ctx, CreateRequest{Channel: samplePayload("acme-mg", "sk-old-aaaaaaaa")})
@@ -294,7 +294,7 @@ func TestMangoglowUpdate(t *testing.T) {
 	assert.Equal(t, "acme-mg-2", site.Channel(id)["name"])
 
 	// the ordinary PUT is known to be rejected by the real site; the error must be recognisable
-	site.PlainPutReject = true
+	site.RejectPlainPut(true)
 	err = a.UpdateChannel(ctx, id, samplePayload("acme-mg-3", ""))
 	require.Error(t, err)
 	assert.True(t, IsInvalidParams(err))
@@ -303,7 +303,7 @@ func TestMangoglowUpdate(t *testing.T) {
 }
 
 func TestMangoglowDeleteArchivesAndEnableRestores(t *testing.T) {
-	site, srv := fakesite.New(t, "mangoglow")
+	site, srv := newFakeSite(t, "mangoglow")
 	a := newTestAdapter(t, apiKeyConfig(constant.SiteTypeMangoglow, srv.URL), nil)
 	ctx := context.Background()
 	res, err := a.CreateChannel(ctx, CreateRequest{Channel: samplePayload("acme-mg", "sk-old-aaaaaaaa")})
@@ -319,7 +319,7 @@ func TestMangoglowDeleteArchivesAndEnableRestores(t *testing.T) {
 	got, err := a.GetChannel(ctx, id)
 	require.NoError(t, err)
 	assert.True(t, got.Archived())
-	assert.Equal(t, "", site.ReadBack(site.Channel(id))["key"])
+	assert.Equal(t, "", site.ChannelReadBack(id)["key"])
 
 	// deleting again is a no-op that still reports archived
 	outcome, err = a.DeleteChannel(ctx, id)

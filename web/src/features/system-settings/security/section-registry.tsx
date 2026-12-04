@@ -16,76 +16,21 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { RateLimitSection } from '../request-limits/rate-limit-section'
-import { SensitiveWordsSection } from '../request-limits/sensitive-words-section'
-import { SSRFSection } from '../request-limits/ssrf-section'
-import { TokenLimitSection } from '../request-limits/token-limit-section'
 import type { SecuritySettings } from '../types'
 import { createSectionRegistry } from '../utils/section-registry'
+import { LoginLimitSection } from './login-limit-section'
 
+// KeyDispatch: the platform relays no model requests, so new-api's request rate limits,
+// sensitive words, SSRF and token limits do not apply. Login failure limiting is what is kept.
 const SECURITY_SECTIONS = [
   {
-    id: 'rate-limit',
-    titleKey: 'Rate Limiting',
+    id: 'login-limit',
+    titleKey: 'Login Failure Limit',
     build: (settings: SecuritySettings) => (
-      <RateLimitSection
+      <LoginLimitSection
         defaultValues={{
-          ModelRequestRateLimitEnabled: settings.ModelRequestRateLimitEnabled,
-          ModelRequestRateLimitCount: settings.ModelRequestRateLimitCount,
-          ModelRequestRateLimitSuccessCount:
-            settings.ModelRequestRateLimitSuccessCount,
-          ModelRequestRateLimitDurationMinutes:
-            settings.ModelRequestRateLimitDurationMinutes,
-          ModelRequestRateLimitGroup: settings.ModelRequestRateLimitGroup,
-        }}
-      />
-    ),
-  },
-  {
-    id: 'sensitive-words',
-    titleKey: 'Sensitive Words',
-    build: (settings: SecuritySettings) => (
-      <SensitiveWordsSection
-        defaultValues={{
-          CheckSensitiveEnabled: settings.CheckSensitiveEnabled,
-          CheckSensitiveOnPromptEnabled: settings.CheckSensitiveOnPromptEnabled,
-          SensitiveWords: settings.SensitiveWords,
-        }}
-      />
-    ),
-  },
-  {
-    id: 'ssrf',
-    titleKey: 'SSRF Protection',
-    build: (settings: SecuritySettings) => (
-      <SSRFSection
-        defaultValues={{
-          'fetch_setting.enable_ssrf_protection':
-            settings['fetch_setting.enable_ssrf_protection'],
-          'fetch_setting.allow_private_ip':
-            settings['fetch_setting.allow_private_ip'],
-          'fetch_setting.domain_filter_mode':
-            settings['fetch_setting.domain_filter_mode'],
-          'fetch_setting.ip_filter_mode':
-            settings['fetch_setting.ip_filter_mode'],
-          'fetch_setting.domain_list': settings['fetch_setting.domain_list'],
-          'fetch_setting.ip_list': settings['fetch_setting.ip_list'],
-          'fetch_setting.allowed_ports':
-            settings['fetch_setting.allowed_ports'],
-          'fetch_setting.apply_ip_filter_for_domain':
-            settings['fetch_setting.apply_ip_filter_for_domain'],
-        }}
-      />
-    ),
-  },
-  {
-    id: 'token-limits',
-    titleKey: 'Token Limits',
-    build: (settings: SecuritySettings) => (
-      <TokenLimitSection
-        defaultValues={{
-          'token_setting.max_user_tokens':
-            settings['token_setting.max_user_tokens'],
+          LoginFailLimitCount: settings.LoginFailLimitCount,
+          LoginFailLimitWindowMinutes: settings.LoginFailLimitWindowMinutes,
         }}
       />
     ),
@@ -99,7 +44,7 @@ const securityRegistry = createSectionRegistry<
   SecuritySettings
 >({
   sections: SECURITY_SECTIONS,
-  defaultSection: 'rate-limit',
+  defaultSection: 'login-limit',
   basePath: '/system-settings/security',
   urlStyle: 'path',
 })

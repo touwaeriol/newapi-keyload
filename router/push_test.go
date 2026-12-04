@@ -37,6 +37,18 @@ type pushEnv struct {
 	siteURLs map[int]string
 }
 
+const (
+	testSiteKey    = "sk-site-admin-key-123456"
+	testSiteUserId = 7
+)
+
+func newFakeSite(t *testing.T, variant string) (*fakesite.Site, *httptest.Server) {
+	site := fakesite.New(fakesite.Config{Variant: variant, APIKey: testSiteKey, UserID: testSiteUserId})
+	srv := httptest.NewServer(site)
+	t.Cleanup(srv.Close)
+	return site, srv
+}
+
 func setupPushTest(t *testing.T) *pushEnv {
 	tc := setupAccountTest(t)
 	for _, table := range []string{"sites", "site_channel_types", "templates", "push_records", "push_logs", "sync_logs"} {
@@ -84,7 +96,7 @@ func (e *pushEnv) createSite(name, siteType string, srv *httptest.Server, types 
 	var site push.SiteView
 	e.mustCall(http.MethodPost, "/api/site/", e.admin, map[string]any{
 		"name": name, "type": siteType, "base_url": srv.URL, "auth_type": "api_key",
-		"credential": fakesite.APIKey, "credential_user_id": fakesite.UserID, "sync_interval": 10, "status": status,
+		"credential": testSiteKey, "credential_user_id": testSiteUserId, "sync_interval": 10, "status": status,
 		"channel_types": types, "type_rules": rules,
 	}, &site)
 	return site.Id
@@ -136,10 +148,10 @@ func remoteId(p push.PushRecordView) int {
 // archive-only sites and "pending sync" while a site is disabled.
 func TestPushStateMachine(t *testing.T) {
 	e := setupPushTest(t)
-	fakeA, srvA := fakesite.New(t, "newapi")
-	fakeB, srvB := fakesite.New(t, "newapi")
-	_, srvC := fakesite.New(t, "newapi")
-	fakeD, srvD := fakesite.New(t, "mangoglow")
+	fakeA, srvA := newFakeSite(t, "newapi")
+	fakeB, srvB := newFakeSite(t, "newapi")
+	_, srvC := newFakeSite(t, "newapi")
+	fakeD, srvD := newFakeSite(t, "mangoglow")
 
 	siteA := e.createSite("主站 A", constant.SiteTypeNewAPI, srvA, []int{1}, nil, constant.StatusEnabled)
 	siteB := e.createSite("海外站 B", constant.SiteTypeNewAPI, srvB, []int{1}, map[int]string{1: `base_url == null || base_url matches "^https://relay\."`}, constant.StatusEnabled)
@@ -182,7 +194,7 @@ func TestPushStateMachine(t *testing.T) {
 	for _, l := range logs.Items {
 		assert.Equal(t, constant.PushTriggerAuto, l.Trigger)
 		assert.NotContains(t, l.RequestSummary, "sk-acme-secret-0001")
-		assert.NotContains(t, l.RequestSummary, fakesite.APIKey)
+		assert.NotContains(t, l.RequestSummary, testSiteKey)
 	}
 
 	// base_url cleared: A becomes eligible (template fills empty fields), B and D are updated
@@ -245,8 +257,8 @@ func TestPushStateMachine(t *testing.T) {
 
 	// scheduled sync: the site disabled the channel by itself and reports used quota
 	e.mustCall(http.MethodPost, "/api/channel/"+strconv.Itoa(chId)+"/status", e.acme, map[string]any{"status": constant.StatusEnabled}, nil)
-	fakeB.SetChannelField(remoteId(recB), "status", siteadapter.RemoteStatusAutoDisabled)
-	fakeB.SetChannelField(remoteId(recB), "used_quota", 750000)
+	fakeB.SetChannelFields(remoteId(recB), map[string]any{"status": siteadapter.RemoteStatusAutoDisabled})
+	fakeB.SetChannelFields(remoteId(recB), map[string]any{"used_quota": 750000})
 	require.NoError(t, model.DB.Model(&model.Site{}).Where("id <> ?", siteB).Update("sync_interval", 0).Error)
 	require.NoError(t, model.DB.Model(&model.Site{}).Where("id = ?", siteB).Update("last_synced_at", 0).Error)
 	push.Default.SyncDueSites()
@@ -273,8 +285,8 @@ const templatemergeTemplate = "template"
 // Withdraw / re-push (admin only), the delete flow with frozen channels, and supplier isolation.
 func TestWithdrawDeleteAndIsolation(t *testing.T) {
 	e := setupPushTest(t)
-	fakeA, srvA := fakesite.New(t, "newapi")
-	fakeD, srvD := fakesite.New(t, "mangoglow")
+	fakeA, srvA := newFakeSite(t, "newapi")
+	fakeD, srvD := newFakeSite(t, "mangoglow")
 	siteA := e.createSite("主站 A", constant.SiteTypeNewAPI, srvA, []int{1, 14}, map[int]string{1: "true", 14: "true"}, constant.StatusEnabled)
 	siteD := e.createSite("合作站 D", constant.SiteTypeMangoglow, srvD, []int{1}, map[int]string{1: "true"}, constant.StatusEnabled)
 

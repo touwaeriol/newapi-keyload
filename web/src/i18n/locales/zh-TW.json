@@ -5873,6 +5873,14 @@
     "(left empty)": "(left empty)",
     "Triggered by": "Triggered by",
     "Models supported by this channel, comma separated. Can be left empty: the site template models are used when pushing.": "Models supported by this channel, comma separated. Can be left empty: the site template models are used when pushing.",
-    "Push Logs": "Push Logs"
+    "Push Logs": "Push Logs",
+    "Username + password is the only sign-in method and cannot be turned off. Self sign-up is closed: admins create accounts in User Management.": "使用者名稱 + 密碼是唯一的登入方式，無法關閉。不開放自助註冊，帳號由管理員在「使用者管理」中建立。",
+    "Login Failure Limit": "登入失敗限制",
+    "After this many failed sign-ins for one username within the window, that username is locked until the window ends. One IP address may fail 4 times as often.": "同一使用者名稱在時間窗口內登入失敗達到次數後，該使用者名稱會被鎖定到窗口結束。同一 IP 的上限是該次數的 4 倍。",
+    "Failed attempts before lock": "鎖定前允許的失敗次數",
+    "Lock window (minutes)": "時間窗口（分鐘）",
+    "Default: 5": "預設：5",
+    "Default: 15": "預設：15",
+    "Enter an integer between 1 and 100000": "請輸入 1 到 100000 之間的整數"
   }
 }

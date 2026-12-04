@@ -6,18 +6,20 @@ import (
 	"github.com/touwaeriol/newapi-keyload/service"
 )
 
+const headerNavModulesOff = `{"home":false,"console":false,"pricing":{"enabled":false},"rankings":false,"docs":false,"about":false}`
+
 // GetStatus returns public system status consumed by the frontend on boot.
 // Keys follow new-api's /api/status so the reused frontend can read them. Login is username +
 // password only and self sign-up is closed, so every other sign-in / sign-up switch is false.
 func GetStatus(c *gin.Context) {
 	options := service.AllOptionValues()
 	common.ApiSuccess(c, gin.H{
-		"system_name":                       options[service.OptionSystemName],
-		"logo":                              options[service.OptionLogo],
-		"footer_html":                       options[service.OptionFooter],
-		"server_address":                    options[service.OptionServerAddress],
-		"HeaderNavModules":                  options[service.OptionHeaderNavModules],
-		"SidebarModulesAdmin":               options[service.OptionSidebarModulesAdmin],
+		"system_name": options[service.OptionSystemName],
+		"logo":        options[service.OptionLogo],
+		// No public pages (home, pricing, rankings, docs, about): keep every header link off, and
+		// no admin sidebar module filtering (the KeyDispatch sidebar is fixed per role).
+		"HeaderNavModules":                  headerNavModulesOff,
+		"SidebarModulesAdmin":               "",
 		"default_collapse_sidebar":          service.GetOptionBool(service.OptionDefaultCollapseSidebar),
 		"version":                           common.Version,
 		"start_time":                        common.StartTime,

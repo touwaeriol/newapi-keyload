@@ -31,7 +31,8 @@ testdata/          前后端共享的测试数据（base_url_rule_cases.json）
 controller/        HTTP handler：解析参数 → 调 service → common.ApiSuccess / ApiError
 router/            路由：api-router.go（/api/*）、web-router.go（SPA 托管）
 middleware/        中间件：Recover、RequestId、UserAuth（登录）、Authorize（Casbin 路由权限）及取当前用户的辅助方法
-testutil/          测试设施：StartPostgres（embedded PG）、StartRedis（miniredis）；fakesite/ 是模拟 new-api / mangoglow 管理接口的 httptest 站点
+testutil/          测试设施：StartPostgres（embedded PG）、StartRedis（miniredis）、fakesite（内存假远程站点：new-api / mangoglow）
+tools/fakesite/    假远程站点的可执行程序（go run ./tools/fakesite），本地联调和体验用
 web/               前端（new-api web/ + 原型 v3 补丁，接真实 /api/*）
 docs/              文档（只允许 .md 入库）
 ```
@@ -78,11 +79,12 @@ docs/              文档（只允许 .md 入库）
   - 数据归属：`middleware.GetUserId(c)`、`GetUserRole(c)`、`IsAdmin(c)`；查询用 `model.DB.Scopes(middleware.OwnerScope(c))`（供应商只看 `owner_id` 是自己的行，管理员看全部）。
 - **用户管理**（仅管理员）：`GET /api/user/`、`GET /api/user/search`（keyword / role / status / 分页 / 排序）、`GET /api/user/:id`、`POST /api/user/`（创建，默认供应商）、`PUT /api/user/`、`DELETE /api/user/:id`、`POST /api/user/manage`（enable / disable / promote / demote / delete）。不能对自己禁用、降级、删除；最后一个启用的管理员不能被删除、禁用或降级（事务内锁住管理员行再判断）；名下还有渠道的用户拒绝删除并提示先删渠道。删除是硬删除，用户名可以重新使用。
 - **系统设置**（仅管理员）：`GET/PUT /api/option/`，只接受白名单里的键（`service/option.go`）：
-  - 站点与品牌：`SystemName`、`Logo`、`ServerAddress`、`Footer`、`About`、`HomePageContent`、`Notice`、`HeaderNavModules`、`SidebarModulesAdmin`
+  - 站点与品牌：`SystemName`、`Logo`（控制台顶栏）、`Notice`（顶栏公告）。没有公开的首页 / 关于 / 法律页面，页脚、首页内容、关于、服务器地址、顶栏导航、侧边栏模块都不提供；`/api/status` 固定关闭全部顶栏导航链接
   - 身份验证：`PasswordLoginEnabled`（固定 true，不能关）
   - 安全与限制：`LoginFailLimitCount`、`LoginFailLimitWindowMinutes`
-  - 运维：`DefaultCollapseSidebar`
-  - 公开接口：`/api/status`（品牌字段来自上面的设置，注册 / OAuth / Passkey 等开关固定 false）、`/api/notice`、`/api/about`、`/api/home_page_content`。
+  - 运维：`DefaultCollapseSidebar`（用户没有 `sidebar_state` cookie 时默认折叠侧边栏）
+  - 前端 `web/src/features/system-settings` 每个分区只渲染上面的键；增加设置项时前后端一起加，并确认保存后真的生效
+  - 公开接口：`/api/status`（品牌字段来自上面的设置，注册 / OAuth / Passkey 等开关固定 false）、`/api/notice`；`/api/about`、`/api/home_page_content` 只返回空串（前端遗留页面不报错）。
 
 ### 4.2 站点适配层、规则解析、模板合并（已实现，t2）
 
@@ -165,6 +167,6 @@ docs/              文档（只允许 .md 入库）
 | `make compose-check` | `docker compose config` 校验 |
 | `docker compose up -d --build` | app + postgres + redis（先 `cp .env.example .env` 改密码和密钥） |
 
-测试写法：需要数据库的包在 `TestMain` 里 `testutil.StartPostgres()` 起一个 PG，测试里 `model.InitDB(dsn)`；需要 Redis 的测试调用 `testutil.StartRedis(t)`。参考 `model/main_test.go`。
+测试写法：需要数据库的包在 `TestMain` 里 `testutil.StartPostgres()` 起一个 PG，测试里 `model.InitDB(dsn)`；需要 Redis 的测试调用 `testutil.StartRedis(t)`。参考 `model/main_test.go`。需要远程站点的测试用 `httptest.NewServer(fakesite.New(fakesite.Config{...}))`（`testutil/fakesite`，与 `tools/fakesite` 同一份实现），不要另写假站点。
 
 CI（`.github/workflows/ci.yml`）：后端 gofmt / go vet / go build / go test；前端 bun install / build / typecheck / lint / test（全部阻塞）。
