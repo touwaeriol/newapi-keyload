@@ -79,6 +79,7 @@ type Site struct {
 	plainPutReject bool
 	asyncCreate    bool
 	pollsUntilDone int
+	down           bool
 }
 
 func New(cfg Config) *Site {
@@ -194,6 +195,30 @@ func (s *Site) SetChannelFields(id int, fields map[string]any) bool {
 	return true
 }
 
+// SetChannelField overwrites one field of a stored channel (see SetChannelFields).
+func (s *Site) SetChannelField(id int, key string, value any) bool {
+	return s.SetChannelFields(id, map[string]any{key: value})
+}
+
+// ChannelIds lists the stored channel ids in ascending order.
+func (s *Site) ChannelIds() []int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ids := make([]int, 0, len(s.channels))
+	for id := range s.channels {
+		ids = append(ids, id)
+	}
+	sort.Ints(ids)
+	return ids
+}
+
+// SetDown makes the site answer every request with 503 (unreachable), or reachable again.
+func (s *Site) SetDown(down bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.down = down
+}
+
 // ---- HTTP ----
 
 func (s *Site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -208,6 +233,10 @@ func (s *Site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.requests = s.requests[len(s.requests)-maxKeptRequests:]
 	}
 
+	if s.down {
+		fail(w, http.StatusServiceUnavailable, "", "site down")
+		return
+	}
 	if s.rateLimitNext > 0 {
 		s.rateLimitNext--
 		w.Header().Set("Retry-After", s.retryAfter)

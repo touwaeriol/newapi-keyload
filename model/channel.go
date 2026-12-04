@@ -46,6 +46,7 @@ type Channel struct {
 	OwnerId      int    `json:"owner_id" gorm:"index;not null;default:0"` // user who owns the channel
 	DeleteState  int    `json:"delete_state" gorm:"default:0"`            // constant.ChannelDelete*
 	DeleteReason string `json:"delete_reason" gorm:"type:text"`
+	DeleteAt     int64  `json:"delete_at" gorm:"bigint;default:0"` // when the current delete started
 	UpdatedTime  int64  `json:"updated_time" gorm:"bigint"`
 }
 

@@ -144,6 +144,7 @@ type updateChannelBody struct {
 // UpdateChannel sends PUT /api/channel/. new-api rejects "status" here, so it is never sent.
 func (a *NewAPIAdapter) UpdateChannel(ctx context.Context, remoteID int, ch ChannelPayload) error {
 	ch.Status = 0
+	ch = ch.withClearedStrings()
 	_, err := a.client.do(ctx, http.MethodPut, "/api/channel/", nil, updateChannelBody{Id: remoteID, ChannelPayload: ch}, callOptions{})
 	return err
 }
@@ -217,4 +218,25 @@ func listChannels(ctx context.Context, client *Client, opts ListOptions) (*Chann
 		return nil, err
 	}
 	return &ChannelPage{Items: data.Items, Total: data.Total}, nil
+}
+
+// Ping checks that a site is reachable (GET /api/status, no credentials) and returns its version.
+func Ping(ctx context.Context, baseURL string) (*ConnectionInfo, error) {
+	client, err := NewClient(Config{BaseURL: baseURL, AuthType: constant.SiteAuthAPIKey, APIKey: "-", UserID: 1}, Options{})
+	if err != nil {
+		return nil, err
+	}
+	start := time.Now()
+	resp, err := client.do(ctx, http.MethodGet, "/api/status", nil, nil, callOptions{noAuth: true})
+	if err != nil {
+		return nil, err
+	}
+	info := &ConnectionInfo{LatencyMs: time.Since(start).Milliseconds()}
+	var status struct {
+		Version string `json:"version"`
+	}
+	if resp.decodeData(&status) == nil {
+		info.Version = status.Version
+	}
+	return info, nil
 }

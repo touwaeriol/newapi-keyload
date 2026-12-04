@@ -110,3 +110,26 @@ func (c *RemoteChannel) Enabled() bool {
 func (c *RemoteChannel) Archived() bool {
 	return c.Status == RemoteStatusArchived
 }
+
+// withClearedStrings turns unset string fields into "" for updates: new-api applies PUT bodies
+// with GORM Updates, which skips nulls, so a field the supplier cleared would otherwise keep its
+// old remote value.
+func (p ChannelPayload) withClearedStrings() ChannelPayload {
+	empty := func(v *string) *string {
+		if v != nil {
+			return v
+		}
+		s := ""
+		return &s
+	}
+	p.BaseURL = empty(p.BaseURL)
+	p.OpenAIOrganization = empty(p.OpenAIOrganization)
+	p.ModelMapping = empty(p.ModelMapping)
+	p.Tag = empty(p.Tag)
+	p.TestModel = empty(p.TestModel)
+	p.StatusCodeMapping = empty(p.StatusCodeMapping)
+	p.ParamOverride = empty(p.ParamOverride)
+	p.HeaderOverride = empty(p.HeaderOverride)
+	p.Remark = empty(p.Remark)
+	return p
+}

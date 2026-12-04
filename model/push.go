@@ -20,6 +20,15 @@ type PushRecord struct {
 	// {"models": {"value": "...", "source": "supplier"|"template"}, ...}
 	MergedFields string `json:"merged_fields" gorm:"type:text"`
 
+	// PayloadHash is the hash of the merged payload + desired remote status last applied to the
+	// remote channel; the engine only calls the site again when it changes (or PendingSync is set).
+	PayloadHash string `json:"-" gorm:"type:varchar(64)"`
+	// PushedStatus is the channel status (1 enabled / 2 disabled) last set on the remote channel.
+	PushedStatus int `json:"-"`
+	// RemoteStatus is the remote channel status seen by the last sync (siteadapter.RemoteStatus*), 0 = unknown.
+	RemoteStatus       int    `json:"-"`
+	RemoteStatusReason string `json:"remote_status_reason" gorm:"type:text"`
+
 	UsedQuota    int64 `json:"used_quota" gorm:"bigint;default:0"` // remote used quota (sync)
 	LastPushedAt int64 `json:"last_pushed_at" gorm:"bigint;default:0"`
 	LastSyncedAt int64 `json:"last_synced_at" gorm:"bigint;default:0"`
