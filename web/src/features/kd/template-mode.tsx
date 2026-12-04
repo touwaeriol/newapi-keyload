@@ -18,6 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { LayoutTemplate } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 
 import { SideDrawerSection, SideDrawerSectionHeader } from '@/components/drawer-layout'
 import { Input } from '@/components/ui/input'
@@ -53,6 +54,7 @@ export function templateToChannelLike(mode: KdTemplateMode): Channel {
 }
 
 export function KdTemplateExtraSection(props: { mode: KdTemplateMode }) {
+  const { t } = useTranslation()
   const [nameRule, setNameRule] = useState(props.mode.template?.name_rule ?? '{supplier}-{type}-{seq}')
   useEffect(() => {
     templateExtras.name_rule = nameRule
@@ -60,15 +62,15 @@ export function KdTemplateExtraSection(props: { mode: KdTemplateMode }) {
   return (
     <SideDrawerSection>
       <SideDrawerSectionHeader
-        title='模板设置'
-        description='模板是可选的：每个站点每种渠道类型最多一个。平台把该类型的渠道推送到本站点时，自动用下方字段作为远程渠道的默认属性（渠道自己的 Key、API 地址不变）。'
+        title={t('Template settings')}
+        description={t('Templates are optional: at most one per channel type per site. When the platform pushes a channel of this type to this site, the fields below are used as the remote channel\'s defaults (the channel\'s own key and API address stay unchanged).')}
         icon={<LayoutTemplate className='h-4 w-4' aria-hidden='true' />}
         iconTone='success'
       />
       <div className='grid gap-2'>
-        <Label>推送到站点时的渠道命名规则</Label>
+        <Label>{t('Channel naming rule when pushing to the site')}</Label>
         <Input value={nameRule} onChange={(e) => setNameRule(e.target.value)} className='font-mono' />
-        <p className='text-muted-foreground text-xs'>可用变量：{'{supplier}'} {'{type}'} {'{seq}'} {'{date}'}</p>
+        <p className='text-muted-foreground text-xs'>{t('Available variables:')}{'{supplier}'} {'{type}'} {'{seq}'} {'{date}'}</p>
       </div>
     </SideDrawerSection>
   )

@@ -19,6 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 import { useQueryClient } from '@tanstack/react-query'
 import { AlertCircle, CheckCircle2, Loader2, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
 import { Button } from '@/components/ui/button'
@@ -35,6 +36,7 @@ type Step = { site_id: number; site_name: string; remote_id: number; state: 'wai
  * (state 「部分失败」) so it can be retried later.
  */
 export function KdDeleteChannelDialog(props: { open: boolean; onOpenChange: (v: boolean) => void; channelId: number; channelName: string; retry?: boolean }) {
+  const { t } = useTranslation()
   const qc = useQueryClient()
   const [phase, setPhase] = useState<'confirm' | 'running' | 'done'>('confirm')
   const [steps, setSteps] = useState<Step[]>([])
@@ -47,21 +49,21 @@ export function KdDeleteChannelDialog(props: { open: boolean; onOpenChange: (v: 
     setPhase('running')
     try {
       const targets = await startChannelDelete(props.channelId)
-      let list: Step[] = targets.map((t) => ({ ...t, state: 'waiting', message: '' }))
+      let list: Step[] = targets.map((x) => ({ ...x, state: 'waiting', message: '' }))
       setSteps(list)
       const failures: string[] = []
-      for (const t of targets) {
-        list = list.map((x) => (x.site_id === t.site_id ? { ...x, state: 'running' } : x))
+      for (const target of targets) {
+        list = list.map((x) => (x.site_id === target.site_id ? { ...x, state: 'running' } : x))
         setSteps(list)
-        const r = await deleteChannelOnSite(props.channelId, t.site_id)
-        if (!r.ok) failures.push(`${t.site_name}：${r.message}`)
-        list = list.map((x) => (x.site_id === t.site_id ? { ...x, state: r.ok ? 'ok' : 'failed', message: r.message } : x))
+        const r = await deleteChannelOnSite(props.channelId, target.site_id)
+        if (!r.ok) failures.push(t('{{site}}: {{message}}', { site: target.site_name, message: r.message }))
+        list = list.map((x) => (x.site_id === target.site_id ? { ...x, state: r.ok ? 'ok' : 'failed', message: r.message } : x))
         setSteps(list)
       }
       const fin = await finishChannelDelete(props.channelId, failures)
       setResult({ deleted: fin.deleted, reason: fin.deleting?.reason ?? '' })
-      if (fin.deleted) toast.success('所有远程渠道已删除，本地渠道已删除')
-      else toast.error('有站点删除失败，本地渠道已保留')
+      if (fin.deleted) toast.success(t('All remote channels deleted, local channel deleted'))
+      else toast.error(t('Deletion failed on some sites, local channel kept'))
     } catch (e) {
       toast.error((e as Error).message)
     } finally {
@@ -83,14 +85,14 @@ export function KdDeleteChannelDialog(props: { open: boolean; onOpenChange: (v: 
     <Dialog open={props.open} onOpenChange={(v) => { if (!v && phase !== 'running') close() }}>
       <DialogContent className='sm:max-w-lg' data-testid='kd-delete-dialog'>
         <DialogHeader>
-          <DialogTitle>{props.retry ? '重试删除' : '删除渠道'}「{props.channelName}」</DialogTitle>
+          <DialogTitle>{props.retry ? t('Retry deleting "{{name}}"', { name: props.channelName }) : t('Delete channel "{{name}}"', { name: props.channelName })}</DialogTitle>
           <DialogDescription>
-            先逐个删除各站点上的远程渠道；全部删除成功后才删除本地渠道。任何一个站点删不掉（例如 mangoglow 不支持删除，只能禁用归档；归档不算删除，需要站点管理员在后台硬删除后再重试），本地渠道都会保留并标记「部分失败」，之后可以重试。
+            {t('Remote channels are deleted site by site first; the local channel is deleted only after all of them succeed. If any site cannot delete it (e.g. mangoglow does not support deletion and can only disable and archive; archiving does not count as deletion, so a site admin must hard-delete it in the backend before retrying), the local channel is kept and marked "Partially failed", and you can retry later.')}
           </DialogDescription>
         </DialogHeader>
         {phase !== 'confirm' && (
           <div className='flex flex-col gap-2'>
-            {steps.length === 0 && phase === 'running' && <div className='text-muted-foreground flex items-center gap-2 text-sm'><Loader2 className='size-4 animate-spin' />准备中…</div>}
+            {steps.length === 0 && phase === 'running' && <div className='text-muted-foreground flex items-center gap-2 text-sm'><Loader2 className='size-4 animate-spin' />{t('Preparing…')}</div>}
             {steps.map((st) => (
               <div key={st.site_id} className={cn('border-border/60 rounded-lg border p-2.5 text-sm', st.state === 'failed' && 'border-destructive/40 bg-destructive/5')}>
                 <div className='flex items-center gap-2'>
@@ -99,17 +101,17 @@ export function KdDeleteChannelDialog(props: { open: boolean; onOpenChange: (v: 
                   {st.state === 'ok' && <CheckCircle2 className='text-success size-4' />}
                   {st.state === 'failed' && <AlertCircle className='text-destructive size-4' />}
                   <span className='font-medium'>{st.site_name}</span>
-                  <span className='text-muted-foreground text-xs'>远程渠道 #{st.remote_id}</span>
+                  <span className='text-muted-foreground text-xs'>{t('Remote channel #{{id}}', { id: st.remote_id })}</span>
                   <span className='flex-1' />
-                  <span className='text-xs'>{{ waiting: '等待', running: '删除中…', ok: '已删除', failed: '失败' }[st.state]}</span>
+                  <span className='text-xs'>{{ waiting: t('Awaiting'), running: t('Deleting…'), ok: t('Deleted remotely'), failed: t('Failed') }[st.state]}</span>
                 </div>
                 {st.message && st.state !== 'ok' && <div className='text-destructive mt-1 text-xs'>{st.message}</div>}
               </div>
             ))}
-            {phase === 'done' && steps.length === 0 && <div className='text-muted-foreground text-sm'>没有已推送的远程渠道。</div>}
+            {phase === 'done' && steps.length === 0 && <div className='text-muted-foreground text-sm'>{t('No pushed remote channels.')}</div>}
             {result && (
               <div className={cn('rounded-md px-3 py-2 text-sm', result.deleted ? 'bg-success/10 text-success' : 'bg-destructive/10 text-destructive')} data-testid='kd-delete-result'>
-                {result.deleted ? '远程渠道已全部删除，本地渠道已删除。' : `本地渠道已保留，状态「部分失败」：${result.reason}`}
+                {result.deleted ? t('All remote channels deleted, and the local channel deleted.') : t('Local channel kept, status "Partially failed": {{reason}}', { reason: result.reason })}
               </div>
             )}
           </div>
@@ -117,12 +119,12 @@ export function KdDeleteChannelDialog(props: { open: boolean; onOpenChange: (v: 
         <DialogFooter>
           {phase === 'confirm' && (
             <>
-              <Button variant='outline' onClick={close}>取消</Button>
-              <Button variant='destructive' onClick={run}><Trash2 />{props.retry ? '重试删除' : '删除'}</Button>
+              <Button variant='outline' onClick={close}>{t('Cancel')}</Button>
+              <Button variant='destructive' onClick={run}><Trash2 />{props.retry ? t('Retry deletion') : t('Delete')}</Button>
             </>
           )}
-          {phase === 'running' && <Button disabled><Loader2 className='animate-spin' />正在删除…</Button>}
-          {phase === 'done' && <Button onClick={close}>关闭</Button>}
+          {phase === 'running' && <Button disabled><Loader2 className='animate-spin' />{t('Deleting now…')}</Button>}
+          {phase === 'done' && <Button onClick={close}>{t('Close')}</Button>}
         </DialogFooter>
       </DialogContent>
     </Dialog>

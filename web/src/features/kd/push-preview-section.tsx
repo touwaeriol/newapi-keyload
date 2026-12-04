@@ -20,6 +20,7 @@ import { useQuery } from '@tanstack/react-query'
 import { CheckCircle2, Info, MinusCircle, Send } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { UseFormReturn } from 'react-hook-form'
+import { useTranslation } from 'react-i18next'
 
 import { SideDrawerSection, SideDrawerSectionHeader } from '@/components/drawer-layout'
 import { CHANNEL_TYPES } from '@/features/channels/constants'
@@ -35,12 +36,13 @@ import { PushBadge, useKdMeta } from './push-status'
  * that site's template for the type. Nothing to choose here.
  */
 export function KdPushPreviewSection(props: { form: UseFormReturn<ChannelFormValues>; currentType: number; isEditing: boolean; channelId?: number }) {
+  const { t } = useTranslation()
   const baseUrlLive = props.form.watch('base_url') ?? ''
   const hasModels = Boolean((props.form.watch('models') ?? '').trim())
   const [baseUrl, setBaseUrl] = useState(baseUrlLive)
   useEffect(() => {
-    const t = setTimeout(() => setBaseUrl(baseUrlLive), 300)
-    return () => clearTimeout(t)
+    const timer = setTimeout(() => setBaseUrl(baseUrlLive), 300)
+    return () => clearTimeout(timer)
   }, [baseUrlLive])
   const typeLabel = CHANNEL_TYPES[props.currentType as keyof typeof CHANNEL_TYPES] ?? String(props.currentType)
   const preview = useQuery({
@@ -57,14 +59,14 @@ export function KdPushPreviewSection(props: { form: UseFormReturn<ChannelFormVal
   return (
     <SideDrawerSection>
       <SideDrawerSectionHeader
-        title='自动推送'
-        description={`按渠道类型自动推送到接收 ${typeLabel} 的站点，不需要手动选择。字段以你填写的为准，站点模板只补你留空的字段（填了 0 或分组 default 也算已填）。`}
+        title={t('Auto push')}
+        description={t('Pushed automatically by channel type to sites that accept {{type}}, no manual selection needed. Your values win; the site template only fills fields you left empty (0 or group default count as filled).', { type: typeLabel })}
         icon={<Send className='h-4 w-4' aria-hidden='true' />}
         iconTone='success'
       />
       <div className='border-border/60 bg-muted/30 rounded-lg border p-3 text-sm' data-testid='kd-push-preview'>
         <div className='font-medium'>
-          {targets.length ? <>将自动推送到：{targets.map((t) => t.site_name).join('、')}</> : '目前不会推送到任何站点'}
+          {targets.length ? <>{t('Will be pushed automatically to: {{sites}}', { sites: targets.map((x) => x.site_name).join(t(', ')) })}</> : t('Currently not pushed to any site')}
         </div>
         <div className='mt-2 flex flex-col gap-1.5'>
           {items.map((it) => {
@@ -75,14 +77,14 @@ export function KdPushPreviewSection(props: { form: UseFormReturn<ChannelFormVal
                 <div className='min-w-0 flex-1'>
                   <span className='text-foreground font-medium'>{it.site_name}</span>
                   {it.withdrawn ? (
-                    <span> · 已被管理员撤回，不会自动推送{isAdmin ? '（可在推送详情里重新推送）' : ''}</span>
+                    <span> · {isAdmin ? t('Withdrawn by an admin, not pushed automatically (you can push it again in the push details)') : t('Withdrawn by an admin, not pushed automatically')}</span>
                   ) : it.eligible ? (
                     it.template_name ? (
-                      <span className='text-muted-foreground'> · 模板「{it.template_name}」补齐你没填的字段</span>
+                      <span className='text-muted-foreground'> · {t('Template "{{name}}" fills the fields you left empty', { name: it.template_name })}</span>
                     ) : hasModels ? (
-                      <span className='text-muted-foreground'> · 无模板，按本渠道字段推送</span>
+                      <span className='text-muted-foreground'> · {t('No template, pushed with this channel\'s fields')}</span>
                     ) : (
-                      <span className='text-warning'> · 该站点没有此类型的模板，请在下方填写模型，否则推送会失败</span>
+                      <span className='text-warning'> · {t('This site has no template for this type; fill in the models below, or the push will fail')}</span>
                     )
                   ) : (
                     <span className='font-mono break-all'> · {it.reason}</span>
@@ -93,15 +95,15 @@ export function KdPushPreviewSection(props: { form: UseFormReturn<ChannelFormVal
             )
           })}
           {items.length === 0 && !preview.isLoading && (
-            <div className='text-muted-foreground text-xs'>没有站点接收 {typeLabel}。渠道会先保存在平台，管理员给站点勾选该类型后自动推送。</div>
+            <div className='text-muted-foreground text-xs'>{t('No site accepts {{type}}. The channel is stored on the platform first and pushed automatically once an admin enables this type for a site.', { type: typeLabel })}</div>
           )}
         </div>
       </div>
       <p className='text-muted-foreground flex items-start gap-1.5 text-xs'>
         <Info className='mt-0.5 size-3.5 shrink-0' />
         {props.isEditing
-          ? '保存后会自动同步到已推送的站点；改了 API 地址（Base URL）会重新校验各站点规则，不再符合的站点会撤下远程渠道。'
-          : '站点可能要求 API 地址（Base URL）符合规则，一般要求留空；修改上方「API 地址」时这里会实时更新。'}
+          ? t('After saving, changes sync automatically to the sites already pushed to; changing the API address (Base URL) re-checks each site\'s rules, and sites no longer matched withdraw the remote channel.')
+          : t('Sites may require the API address (Base URL) to match their rules, usually left empty; this updates live when you edit "API address" above.')}
       </p>
     </SideDrawerSection>
   )
