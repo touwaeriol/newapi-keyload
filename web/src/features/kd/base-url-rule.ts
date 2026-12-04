@@ -29,6 +29,9 @@ For commercial licensing, please contact support@quantumnous.com
  *            | "true"
  * STRING is double-quoted. An empty / whitespace base_url counts as null.
  * URLs are compared after trimming and dropping a trailing slash.
+ * An empty rule means DEFAULT_BASE_URL_RULE.
+ * The Go backend (service/baseurlrule) implements the same language; both run
+ * testdata/base_url_rule_cases.json at the repository root.
  */
 
 export const DEFAULT_BASE_URL_RULE = 'base_url == null'
@@ -57,7 +60,7 @@ function tokenize(src: string): Tok[] {
         s += src[j]; j++
       }
       if (j >= src.length) throw new Error('字符串缺少结束引号')
-      out.push({ t: 'str', v: s.replace(/\\"/g, '"') })
+      out.push({ t: 'str', v: s.replaceAll('\\"', '"') })
       i = j + 1
       continue
     }
@@ -86,7 +89,7 @@ function parse(src: string): Cond {
   const strList = () => {
     expect('punct', '[')
     const list: string[] = [norm(expect('str').v) ?? '']
-    while (peek()?.v === ',') { take(); list.push(norm(expect('str').v) ?? '') }
+    while (peek()?.t === 'punct' && peek()?.v === ',') { take(); list.push(norm(expect('str').v) ?? '') }
     expect('punct', ']')
     return list
   }
@@ -125,11 +128,11 @@ function parse(src: string): Cond {
   }
   const and = (): Cond => {
     const parts = [cond()]
-    while (peek()?.v === '&&') { take(); parts.push(cond()) }
+    while (peek()?.t === 'op' && peek()?.v === '&&') { take(); parts.push(cond()) }
     return (v) => parts.every((f) => f(v))
   }
   const parts = [and()]
-  while (peek()?.v === '||') { take(); parts.push(and()) }
+  while (peek()?.t === 'op' && peek()?.v === '||') { take(); parts.push(and()) }
   if (p < toks.length) throw new Error(`多余的内容「${toks[p].v}」`)
   return (v) => parts.some((f) => f(v))
 }
@@ -139,11 +142,10 @@ export function norm(v: string | null | undefined): string | null {
   return s ? s : null
 }
 
-/** Throws a readable error when the rule is invalid. */
+/** Throws a readable error when the rule is invalid. An empty rule means DEFAULT_BASE_URL_RULE (same as the Go backend). */
 export function compileBaseUrlRule(rule: string): Cond {
   const src = rule.trim()
-  if (!src) return () => true
-  return parse(src)
+  return parse(src || DEFAULT_BASE_URL_RULE)
 }
 
 export function checkBaseUrlRule(rule: string, baseUrl: string | null | undefined): { ok: boolean; error?: string } {
