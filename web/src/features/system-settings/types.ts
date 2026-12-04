@@ -110,61 +110,10 @@ export type SiteSettings = {
   Notice: string
   SystemName: string
   Logo: string
-  Footer: string
-  About: string
-  HomePageContent: string
-  ServerAddress: string
-  TaskPublicAddress: string
-  'legal.user_agreement': string
-  'legal.privacy_policy': string
-  HeaderNavModules: string
-  SidebarModulesAdmin: string
 }
 
 export type AuthSettings = {
   PasswordLoginEnabled: boolean
-  PasswordRegisterEnabled: boolean
-  EmailVerificationEnabled: boolean
-  RegisterEnabled: boolean
-  EmailDomainRestrictionEnabled: boolean
-  EmailAliasRestrictionEnabled: boolean
-  EmailDomainWhitelist: string
-  ServerAddress: string
-  GitHubOAuthEnabled: boolean
-  GitHubClientId: string
-  GitHubClientSecret: string
-  'discord.enabled': boolean
-  'discord.client_id': string
-  'discord.client_secret': string
-  'oidc.enabled': boolean
-  'oidc.display_name': string
-  'oidc.client_id': string
-  'oidc.client_secret': string
-  'oidc.well_known': string
-  'oidc.authorization_endpoint': string
-  'oidc.token_endpoint': string
-  'oidc.user_info_endpoint': string
-  TelegramOAuthEnabled: boolean
-  TelegramBotToken: string
-  TelegramBotName: string
-  LinuxDOOAuthEnabled: boolean
-  LinuxDOClientId: string
-  LinuxDOClientSecret: string
-  LinuxDOMinimumTrustLevel: string
-  WeChatAuthEnabled: boolean
-  WeChatServerAddress: string
-  WeChatServerToken: string
-  WeChatAccountQRCodeImageURL: string
-  TurnstileCheckEnabled: boolean
-  TurnstileSiteKey: string
-  TurnstileSecretKey: string
-  'passkey.enabled': boolean
-  'passkey.rp_display_name': string
-  'passkey.rp_id': string
-  'passkey.origins': string
-  'passkey.allow_insecure_origin': boolean
-  'passkey.user_verification': 'required' | 'preferred' | 'discouraged'
-  'passkey.attachment_preference': '' | 'platform' | 'cross-platform'
 }
 
 export type ContentSettings = {
@@ -339,54 +288,11 @@ export type BillingSettings = {
 
 export type OperationsSettings = {
   DefaultCollapseSidebar: boolean
-  DemoSiteEnabled: boolean
-  SelfUseModeEnabled: boolean
-  QuotaRemindThreshold: string
-  SMTPServer: string
-  SMTPPort: string
-  SMTPAccount: string
-  SMTPFrom: string
-  SMTPToken: string
-  SMTPSSLEnabled: boolean
-  SMTPStartTLSEnabled: boolean
-  SMTPInsecureSkipVerify: boolean
-  SMTPForceAuthLogin: boolean
-  WorkerUrl: string
-  WorkerValidKey: string
-  WorkerAllowHttpImageRequestEnabled: boolean
-  LogConsumeEnabled: boolean
-  'performance_setting.disk_cache_enabled': boolean
-  'performance_setting.disk_cache_threshold_mb': number
-  'performance_setting.disk_cache_max_size_mb': number
-  'performance_setting.disk_cache_path': string
-  'performance_setting.monitor_enabled': boolean
-  'performance_setting.monitor_cpu_threshold': number
-  'performance_setting.monitor_memory_threshold': number
-  'performance_setting.monitor_disk_threshold': number
-  'perf_metrics_setting.enabled': boolean
-  'perf_metrics_setting.flush_interval': number
-  'perf_metrics_setting.bucket_time': 'hour' | 'minute' | '5min'
-  'perf_metrics_setting.retention_days': number
 }
 
 export type SecuritySettings = {
-  ModelRequestRateLimitEnabled: boolean
-  ModelRequestRateLimitCount: number
-  ModelRequestRateLimitSuccessCount: number
-  ModelRequestRateLimitDurationMinutes: number
-  ModelRequestRateLimitGroup: string
-  CheckSensitiveEnabled: boolean
-  CheckSensitiveOnPromptEnabled: boolean
-  SensitiveWords: string
-  'fetch_setting.enable_ssrf_protection': boolean
-  'fetch_setting.allow_private_ip': boolean
-  'fetch_setting.domain_filter_mode': boolean
-  'fetch_setting.ip_filter_mode': boolean
-  'fetch_setting.domain_list': string[]
-  'fetch_setting.ip_list': string[]
-  'fetch_setting.allowed_ports': number[]
-  'fetch_setting.apply_ip_filter_for_domain': boolean
-  'token_setting.max_user_tokens': number
+  LoginFailLimitCount: number
+  LoginFailLimitWindowMinutes: number
 }
 
 export type UpstreamChannel = {

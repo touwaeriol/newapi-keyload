@@ -21,7 +21,7 @@ type ruleCase struct {
 	Checks []ruleCheck `json:"checks"`
 }
 
-// The case table is shared with the frontend (web/src/features/kd/base-url-rule.test.ts)
+// The case table is shared with the frontend (web/src/features/kd/__tests__/base-url-rule.test.ts)
 // so both implementations accept, reject and match exactly the same way.
 func TestSharedRuleCases(t *testing.T) {
 	data, err := os.ReadFile("../../testdata/base_url_rule_cases.json")

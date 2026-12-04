@@ -13,6 +13,7 @@ import (
 	"github.com/touwaeriol/newapi-keyload/constant"
 	"github.com/touwaeriol/newapi-keyload/model"
 	"github.com/touwaeriol/newapi-keyload/testutil"
+	"github.com/touwaeriol/newapi-keyload/testutil/fakesite"
 )
 
 func ptr[T any](v T) *T { return &v }
@@ -80,9 +81,7 @@ func TestNewAPIAdapterChannelLifecycle(t *testing.T) {
 	assert.Equal(t, "v-fake", info.Version)
 
 	// an older channel with the same name must not be mistaken for the new one
-	site.mu.Lock()
-	oldID := site.addChannel(map[string]any{"type": 1, "name": "acme-oai"})
-	site.mu.Unlock()
+	oldID := site.AddChannel(map[string]any{"type": 1, "name": "acme-oai"})
 
 	rec := NewRecorder()
 	recCtx := WithRecorder(ctx, rec)
@@ -95,12 +94,12 @@ func TestNewAPIAdapterChannelLifecycle(t *testing.T) {
 	batch, err := a.CreateChannel(ctx, CreateRequest{Mode: ModeBatch, Channel: samplePayload("acme-batch", "sk-b1-aaaaaaaa\n\nsk-b2-bbbbbbbb\nsk-b3-cccccccc")})
 	require.NoError(t, err)
 	assert.Len(t, batch.RemoteIDs, 3)
-	assert.Equal(t, "sk-b2-bbbbbbbb", site.channel(batch.RemoteIDs[1])["key"])
+	assert.Equal(t, "sk-b2-bbbbbbbb", site.Channel(batch.RemoteIDs[1])["key"])
 
 	multi, err := a.CreateChannel(ctx, CreateRequest{Mode: ModeMultiToSingle, MultiKeyMode: "polling", Channel: samplePayload("acme-multi", "sk-m1-aaaaaaaa\nsk-m2-bbbbbbbb")})
 	require.NoError(t, err)
 	require.Len(t, multi.RemoteIDs, 1)
-	assert.Equal(t, "sk-m1-aaaaaaaa\nsk-m2-bbbbbbbb", site.channel(multi.RemoteIDs[0])["key"])
+	assert.Equal(t, "sk-m1-aaaaaaaa\nsk-m2-bbbbbbbb", site.Channel(multi.RemoteIDs[0])["key"])
 
 	id := single.RemoteIDs[0]
 	update := samplePayload("acme-oai-renamed", "")
@@ -111,7 +110,7 @@ func TestNewAPIAdapterChannelLifecycle(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "acme-oai-renamed", got.Name)
 	assert.Equal(t, "gpt-4o,gpt-4o-mini", got.Models)
-	assert.Equal(t, "sk-supplier-secret-0001", site.channel(id)["key"], "empty key keeps the remote key")
+	assert.Equal(t, "sk-supplier-secret-0001", site.Channel(id)["key"], "empty key keeps the remote key")
 	assert.True(t, got.Enabled(), "update must not change status")
 
 	require.NoError(t, a.DisableChannel(ctx, id))
@@ -153,7 +152,7 @@ func TestPasswordAuthLoginAndRelogin(t *testing.T) {
 	for _, style := range []string{"cookie", "token"} {
 		t.Run(style, func(t *testing.T) {
 			site, srv := newFakeSite(t, "newapi")
-			site.loginStyle = style
+			site.SetLoginStyle(style)
 			store := NewMemorySessionStore()
 			cfg := Config{SiteID: 9, Type: constant.SiteTypeNewAPI, BaseURL: srv.URL, AuthType: constant.SiteAuthPassword, Username: fakeUsername, Password: fakePassword}
 			ctx := context.Background()
@@ -162,21 +161,21 @@ func TestPasswordAuthLoginAndRelogin(t *testing.T) {
 			require.NoError(t, err)
 			_, err = a.ListChannels(ctx, ListOptions{})
 			require.NoError(t, err)
-			assert.Equal(t, 1, site.logins)
+			assert.Equal(t, 1, site.Logins())
 
 			// a second adapter for the same site reuses the cached session
 			b, err := New(cfg, Options{Sessions: store})
 			require.NoError(t, err)
 			_, err = b.ListChannels(ctx, ListOptions{})
 			require.NoError(t, err)
-			assert.Equal(t, 1, site.logins)
+			assert.Equal(t, 1, site.Logins())
 
 			// the remote session expires: 401 triggers exactly one re-login and the call succeeds
-			site.invalidateSessions()
+			site.InvalidateSessions()
 			rec := NewRecorder()
 			_, err = b.ListChannels(WithRecorder(ctx, rec), ListOptions{})
 			require.NoError(t, err)
-			assert.Equal(t, 2, site.logins)
+			assert.Equal(t, 2, site.Logins())
 
 			calls := rec.Calls()
 			require.Len(t, calls, 3) // 401, login, retry
@@ -208,13 +207,13 @@ func TestRateLimitBackoff(t *testing.T) {
 	a := newTestAdapter(t, apiKeyConfig(constant.SiteTypeNewAPI, srv.URL), sleeper)
 	ctx := context.Background()
 
-	site.rateLimitNext, site.retryAfter = 2, "61"
+	site.RateLimitNext(2, "61")
 	_, err := a.ListChannels(ctx, ListOptions{})
 	require.NoError(t, err)
 	assert.Equal(t, []time.Duration{61 * time.Second, 61 * time.Second}, sleeper.waits)
 
 	sleeper.waits = nil
-	site.rateLimitNext, site.retryAfter = 10, ""
+	site.RateLimitNext(10, "")
 	_, err = a.ListChannels(ctx, ListOptions{})
 	require.Error(t, err)
 	assert.True(t, IsRemoteStatus(err, http.StatusTooManyRequests))
@@ -235,7 +234,7 @@ func TestMangoglowCreateWithSecurityGateway(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, res.RemoteIDs, 1)
 
-	creates := site.requestsTo(http.MethodPost, "/api/channel/")
+	creates := site.RequestsTo(http.MethodPost, "/api/channel/")
 	require.Len(t, creates, 1)
 	gateway, _ := creates[0].Body["security_gateway"].(map[string]any)
 	assert.Equal(t, "LONG", gateway["timeline"])
@@ -251,13 +250,13 @@ func TestMangoglowCreateWithSecurityGateway(t *testing.T) {
 
 func TestMangoglowCreatePollsAsyncBatch(t *testing.T) {
 	site, srv := newFakeSite(t, "mangoglow")
-	site.asyncCreate, site.pollsUntilDone = true, 2
+	site.AsyncCreate(2)
 	a := newTestAdapter(t, apiKeyConfig(constant.SiteTypeMangoglow, srv.URL), nil)
 
 	res, err := a.CreateChannel(context.Background(), CreateRequest{Mode: ModeBatch, Channel: samplePayload("acme-mg", "sk-1-aaaaaaaa\nsk-2-bbbbbbbb")})
 	require.NoError(t, err)
 	assert.Len(t, res.RemoteIDs, 2)
-	assert.Len(t, site.requestsTo(http.MethodGet, "/api/channel/security_gateway/batch/sgb-101"), 3)
+	assert.Len(t, site.RequestsTo(http.MethodGet, "/api/channel/security_gateway/batch/sgb-101"), 3)
 }
 
 func TestMangoglowCreateErrorCarriesCode(t *testing.T) {
@@ -283,24 +282,24 @@ func TestMangoglowUpdate(t *testing.T) {
 	update := samplePayload("acme-mg-2", "sk-new-bbbbbbbb")
 	update.ParamOverride = ptr(`{"temperature":0}`)
 	require.NoError(t, a.UpdateChannel(ctx, id, update))
-	sensitive := site.requestsTo(http.MethodPut, "/api/channel/"+strconv.Itoa(id)+"/sensitive-config")
+	sensitive := site.RequestsTo(http.MethodPut, "/api/channel/"+strconv.Itoa(id)+"/sensitive-config")
 	require.Len(t, sensitive, 1)
 	assert.Equal(t, "sk-new-bbbbbbbb", sensitive[0].Body["key"])
 	assert.Equal(t, `{"temperature":0}`, sensitive[0].Body["param_override"])
 	assert.NotContains(t, sensitive[0].Body, "models")
-	plain := site.requestsTo(http.MethodPut, "/api/channel/")
+	plain := site.RequestsTo(http.MethodPut, "/api/channel/")
 	require.Len(t, plain, 1)
 	assert.NotContains(t, plain[0].Body, "key")
 	assert.NotContains(t, plain[0].Body, "status")
-	assert.Equal(t, "acme-mg-2", site.channel(id)["name"])
+	assert.Equal(t, "acme-mg-2", site.Channel(id)["name"])
 
 	// the ordinary PUT is known to be rejected by the real site; the error must be recognisable
-	site.plainPutReject = true
+	site.RejectPlainPut(true)
 	err = a.UpdateChannel(ctx, id, samplePayload("acme-mg-3", ""))
 	require.Error(t, err)
 	assert.True(t, IsInvalidParams(err))
-	assert.Len(t, site.requestsTo(http.MethodPut, "/api/channel/"+strconv.Itoa(id)+"/sensitive-config"), 2)
-	assert.NotContains(t, site.requestsTo(http.MethodPut, "/api/channel/"+strconv.Itoa(id)+"/sensitive-config")[1].Body, "key", "empty key is not sent")
+	assert.Len(t, site.RequestsTo(http.MethodPut, "/api/channel/"+strconv.Itoa(id)+"/sensitive-config"), 2)
+	assert.NotContains(t, site.RequestsTo(http.MethodPut, "/api/channel/"+strconv.Itoa(id)+"/sensitive-config")[1].Body, "key", "empty key is not sent")
 }
 
 func TestMangoglowDeleteArchivesAndEnableRestores(t *testing.T) {
@@ -315,28 +314,28 @@ func TestMangoglowDeleteArchivesAndEnableRestores(t *testing.T) {
 	outcome, err := a.DeleteChannel(ctx, id)
 	require.NoError(t, err)
 	assert.Equal(t, DeleteOutcomeArchived, outcome)
-	actions := lifecycleActions(site.requestsTo(http.MethodPost, lifecyclePath))
+	actions := lifecycleActions(site.RequestsTo(http.MethodPost, lifecyclePath))
 	assert.Equal(t, []string{"disable", "archive"}, actions)
 	got, err := a.GetChannel(ctx, id)
 	require.NoError(t, err)
 	assert.True(t, got.Archived())
-	assert.Equal(t, "", site.readBack(site.channel(id))["key"])
+	assert.Equal(t, "", site.ChannelReadBack(id)["key"])
 
 	// deleting again is a no-op that still reports archived
 	outcome, err = a.DeleteChannel(ctx, id)
 	require.NoError(t, err)
 	assert.Equal(t, DeleteOutcomeArchived, outcome)
-	assert.Len(t, site.requestsTo(http.MethodPost, lifecyclePath), 2)
-	assert.Empty(t, site.requestsTo(http.MethodDelete, "/api/channel/"+strconv.Itoa(id)), "mangoglow has no hard delete")
+	assert.Len(t, site.RequestsTo(http.MethodPost, lifecyclePath), 2)
+	assert.Empty(t, site.RequestsTo(http.MethodDelete, "/api/channel/"+strconv.Itoa(id)), "mangoglow has no hard delete")
 
 	require.NoError(t, a.EnableChannel(ctx, id))
-	assert.Equal(t, []string{"disable", "archive", "restore", "enable"}, lifecycleActions(site.requestsTo(http.MethodPost, lifecyclePath)))
+	assert.Equal(t, []string{"disable", "archive", "restore", "enable"}, lifecycleActions(site.RequestsTo(http.MethodPost, lifecyclePath)))
 	got, err = a.GetChannel(ctx, id)
 	require.NoError(t, err)
 	assert.True(t, got.Enabled())
 }
 
-func lifecycleActions(reqs []fakeRequest) []string {
+func lifecycleActions(reqs []fakesite.Request) []string {
 	out := make([]string, 0, len(reqs))
 	for _, r := range reqs {
 		out = append(out, r.Body["action"].(string))

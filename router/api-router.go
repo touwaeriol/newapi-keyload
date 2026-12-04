@@ -14,8 +14,8 @@ func SetApiRouter(engine *gin.Engine) {
 	api := engine.Group("/api")
 	api.GET("/status", controller.GetStatus)
 	api.GET("/notice", controller.GetNotice)
-	api.GET("/about", controller.GetAbout)
-	api.GET("/home_page_content", controller.GetHomePageContent)
+	api.GET("/about", controller.GetEmptyContent)
+	api.GET("/home_page_content", controller.GetEmptyContent)
 
 	// Public auth endpoints. There is no sign-up endpoint: accounts are created by admins.
 	api.POST("/user/login", controller.Login)

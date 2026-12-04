@@ -3,7 +3,7 @@ GO ?= go
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X github.com/touwaeriol/newapi-keyload/common.Version=$(VERSION)
 
-.PHONY: all build web backend test test-web lint lint-go lint-web fmt run compose-check clean
+.PHONY: all build web backend test test-web lint lint-go lint-web fmt run fakesite compose-check clean
 
 all: build
 
@@ -38,6 +38,10 @@ fmt:
 
 run:
 	$(GO) run .
+
+## fakesite: 本地假远程站点，例：FAKESITE_TYPE=newapi FAKESITE_API_KEY=sk-fake-admin-key make fakesite
+fakesite:
+	$(GO) run ./tools/fakesite
 
 compose-check:
 	docker compose --env-file .env.example config -q

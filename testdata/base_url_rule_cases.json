@@ -1,5 +1,5 @@
 {
-  "_comment": "Shared cases for the base_url rule language. Run by service/baseurlrule (Go) and web/src/features/kd/__tests__/base-url-rule-shared.test.ts. For invalid rules, 'error' is the exact Go message and 'error_key' / 'error_params' the frontend i18n issue; otherwise every check gives the expected match result.",
+  "_comment": "Shared cases for the base_url rule language, run by service/baseurlrule (Go) and web/src/features/kd/__tests__/base-url-rule.test.ts. For invalid rules, 'error_key' / 'error_params' are the frontend i18n issue and 'error' is the Go message, which must equal the zh.json translation of that issue (the frontend test checks this). Otherwise every check gives the expected match result.",
   "cases": [
     {
       "name": "empty rule falls back to base_url == null",
@@ -397,7 +397,7 @@
     {
       "name": "empty list",
       "rule": "base_url in []",
-      "error": "此处应为 带引号的字符串",
+      "error": "此处应为带引号的字符串",
       "error_key": "Expected a quoted string here"
     },
     {
@@ -430,7 +430,7 @@
     {
       "name": "matches needs a string",
       "rule": "base_url matches null",
-      "error": "此处应为 带引号的字符串",
+      "error": "此处应为带引号的字符串",
       "error_key": "Expected a quoted string here"
     },
     {
@@ -479,6 +479,66 @@
       "error_key": "Unexpected content \"{{token}}\"",
       "error_params": {
         "token": "&&"
+      }
+    },
+    {
+      "name": "&& groups before || (a && b cannot both hold)",
+      "rule": "base_url == null || base_url == \"https://a.example\" && base_url == \"https://b.example\"",
+      "checks": [
+        {
+          "base_url": "https://a.example",
+          "ok": false
+        },
+        {
+          "base_url": null,
+          "ok": true
+        }
+      ]
+    },
+    {
+      "name": "true matches any value",
+      "rule": "true",
+      "checks": [
+        {
+          "base_url": "anything",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "name": "~= is not an operator",
+      "rule": "base_url ~= null",
+      "error": "无法识别的字符「~」",
+      "error_key": "Unrecognized character \"{{char}}\"",
+      "error_params": {
+        "char": "~"
+      }
+    },
+    {
+      "name": "unbalanced regex group",
+      "rule": "base_url matches \"(\"",
+      "error": "正则表达式无效：(",
+      "error_key": "Invalid regular expression: {{pattern}}",
+      "error_params": {
+        "pattern": "("
+      }
+    },
+    {
+      "name": "trailing identifier",
+      "rule": "base_url == null extra",
+      "error": "多余的内容「extra」",
+      "error_key": "Unexpected content \"{{token}}\"",
+      "error_params": {
+        "token": "extra"
+      }
+    },
+    {
+      "name": "like is not supported",
+      "rule": "base_url like \"x\"",
+      "error": "不支持的运算符「like」",
+      "error_key": "Unsupported operator \"{{op}}\"",
+      "error_params": {
+        "op": "like"
       }
     }
   ]

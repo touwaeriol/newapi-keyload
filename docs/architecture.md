@@ -30,7 +30,8 @@ testdata/          前后端共享的测试数据（base_url_rule_cases.json）
 controller/        HTTP handler：解析参数 → 调 service → common.ApiSuccess / ApiError
 router/            路由：api-router.go（/api/*）、web-router.go（SPA 托管）
 middleware/        中间件：Recover、RequestId、UserAuth（登录）、Authorize（Casbin 路由权限）及取当前用户的辅助方法
-testutil/          测试设施：StartPostgres（embedded PG）、StartRedis（miniredis）
+testutil/          测试设施：StartPostgres（embedded PG）、StartRedis（miniredis）、fakesite（内存假远程站点：new-api / mangoglow）
+tools/fakesite/    假远程站点的可执行程序（go run ./tools/fakesite），本地联调和体验用
 web/               前端（new-api web/ + 原型 v3 补丁，接真实 /api/*）
 docs/              文档（只允许 .md 入库）
 ```
@@ -77,11 +78,12 @@ docs/              文档（只允许 .md 入库）
   - 数据归属：`middleware.GetUserId(c)`、`GetUserRole(c)`、`IsAdmin(c)`；查询用 `model.DB.Scopes(middleware.OwnerScope(c))`（供应商只看 `owner_id` 是自己的行，管理员看全部）。
 - **用户管理**（仅管理员）：`GET /api/user/`、`GET /api/user/search`（keyword / role / status / 分页 / 排序）、`GET /api/user/:id`、`POST /api/user/`（创建，默认供应商）、`PUT /api/user/`、`DELETE /api/user/:id`、`POST /api/user/manage`（enable / disable / promote / demote / delete）。不能对自己禁用、降级、删除；最后一个启用的管理员不能被删除、禁用或降级（事务内锁住管理员行再判断）；名下还有渠道的用户拒绝删除并提示先删渠道。删除是硬删除，用户名可以重新使用。
 - **系统设置**（仅管理员）：`GET/PUT /api/option/`，只接受白名单里的键（`service/option.go`）：
-  - 站点与品牌：`SystemName`、`Logo`、`ServerAddress`、`Footer`、`About`、`HomePageContent`、`Notice`、`HeaderNavModules`、`SidebarModulesAdmin`
+  - 站点与品牌：`SystemName`、`Logo`（控制台顶栏）、`Notice`（顶栏公告）。没有公开的首页 / 关于 / 法律页面，页脚、首页内容、关于、服务器地址、顶栏导航、侧边栏模块都不提供；`/api/status` 固定关闭全部顶栏导航链接
   - 身份验证：`PasswordLoginEnabled`（固定 true，不能关）
   - 安全与限制：`LoginFailLimitCount`、`LoginFailLimitWindowMinutes`
-  - 运维：`DefaultCollapseSidebar`
-  - 公开接口：`/api/status`（品牌字段来自上面的设置，注册 / OAuth / Passkey 等开关固定 false）、`/api/notice`、`/api/about`、`/api/home_page_content`。
+  - 运维：`DefaultCollapseSidebar`（用户没有 `sidebar_state` cookie 时默认折叠侧边栏）
+  - 前端 `web/src/features/system-settings` 每个分区只渲染上面的键；增加设置项时前后端一起加，并确认保存后真的生效
+  - 公开接口：`/api/status`（品牌字段来自上面的设置，注册 / OAuth / Passkey 等开关固定 false）、`/api/notice`；`/api/about`、`/api/home_page_content` 只返回空串（前端遗留页面不报错）。
 
 ### 4.2 站点适配层、规则解析、模板合并（已实现，t2）
 
@@ -99,7 +101,7 @@ docs/              文档（只允许 .md 入库）
 **Base URL 规则 `service/baseurlrule`**
 - `Parse(rule)`（语法错误信息与前端一字不差）→ `rule.Eval(baseURL *string)`；`Check(rule, baseURL)`、`Validate(rule)` 是快捷方法。空规则等于 `base_url == null`。
 - `matches` 用 `dlclark/regexp2` 的 ECMAScript 模式（与前端 JavaScript 正则一致），单次匹配超时 100 ms，超时视为不匹配。
-- 用例表 `testdata/base_url_rule_cases.json` 同时被 Go 测试和 `web/src/features/kd/__tests__/base-url-rule-shared.test.ts` 读取；错误用例里 `error` 是 Go 的中文报错，`error_key` / `error_params` 是前端的 i18n 键和插值。改语法时两边一起改、一起加用例。
+- 用例表 `testdata/base_url_rule_cases.json` 同时被 Go 测试和 `web/src/features/kd/__tests__/base-url-rule.test.ts` 读取；错误用例里 `error_key` / `error_params` 是前端的 i18n 键和插值，`error` 是 Go 的报错，必须等于该键在 `zh.json` 里的译文（前端测试会核对），所以改报错文案时 Go、`zh.json`、用例表三处一起改。改语法时两边一起改、一起加用例。
 
 **模板合并 `service/templatemerge`**
 - `attrs, _ := templatemerge.ParseAttributes(template.Attributes)` → `res, err := templatemerge.Merge(&channel, attrs)`（没有模板传 nil）。
@@ -117,7 +119,7 @@ docs/              文档（只允许 .md 入库）
 - `web/` 来自 new-api `web/`（基线 new-api main `eb99ab1b4`）+ 原型补丁 `keyload-ui-v3-src.patch`；原型假后端（`src/mock`）、演示账号、boot-guard、hash 路由、设计说明页等原型专用代码已删除，全部请求走真实 `/api/*`。语言包、渠道图标（`@lobehub/icons`）、VChart 图表都恢复为 new-api 原实现。
 - 业务代码：`src/features/kd/`（接口与类型 `api.ts`、查询 hooks `hooks.ts`、推送状态 / 预览 / 删除对话框 / 概括 / 推送日志、VChart 图表 `charts.tsx` + 纯函数 spec `lib/chart-spec.ts`、模板模式 `lib/template.ts`）、`src/features/sites/`。
 - 接口字段按后端模型命名：站点 `type`、`auth_type`（`api_key` / `password`）、`credential_user_id`（数字）、`last_synced_at`、`last_sync_status`、`created_time`；模板 `channel_type`；推送记录 `remote_channel_id`、`last_pushed_at`、`used_quota`；推送日志 `operation`（create / update / delete / archive）、`trigger`（auto / manual_retry / admin_withdraw / user_delete）、`owner_id` / `owner_name`、`duration_ms`、`request_summary` / `response_summary`；同步记录 `trigger`（scheduled / manual）、`channel_count`、`disabled_count`、`duration_ms`。界面文案由前端按枚举值映射（`api.ts` 里的 `PUSH_LOG_ACTIONS` 等）。
-- Base URL 规则解析器 `src/features/kd/base-url-rule.ts` 是纯函数：空规则按默认规则 `base_url == null`；语法错误返回 `{ key, params }`（i18n 键 + 插值），界面用 `t(key, params)` 显示。与 Go 后端共用的用例表见 `testdata/base_url_rule_cases.json`（`__tests__/base-url-rule-shared.test.ts`），`__tests__/base-url-rule.test.ts` 是补充示例。
+- Base URL 规则解析器 `src/features/kd/base-url-rule.ts` 是纯函数：空规则按默认规则 `base_url == null`；语法错误返回 `{ key, params }`（i18n 键 + 插值），界面用 `t(key, params)` 显示。与 Go 后端共用的用例表见 `testdata/base_url_rule_cases.json`（`__tests__/base-url-rule.test.ts` 是唯一的规则测试文件）。
 - 账号：只有用户名 + 密码登录（沿用 new-api 新前端的登录流程：`POST /api/user/login` 返回 auth bundle，`/api/user/auth/refresh` 续期，请求带 `Authorization: Bearer`）。注册、2FA、Passkey、OAuth、忘记密码等路由只做跳回 `/sign-in`；个人资料只有基本信息和改密码；系统设置「身份验证」只保留基本认证和机器人防护。
 - i18n：业务文案的键是英文原文，补齐了 `en` 和 `zh`，其他语言由 `bun run i18n:sync` 用英文回退。
 - Lint：`.oxlintrc.json` 的 overrides 把 new-api 上游代码已有的几类问题降为 warn（保持与上游一致、方便同步）；`src/features/kd`、`src/features/sites` 和所有我们改过的文件仍按 error 检查。新增或修改上游文件时，把它加进 overrides 里「我们的文件」列表。CI 的 lint 和前端测试都是阻塞的。
@@ -134,6 +136,6 @@ docs/              文档（只允许 .md 入库）
 | `make compose-check` | `docker compose config` 校验 |
 | `docker compose up -d --build` | app + postgres + redis（先 `cp .env.example .env` 改密码和密钥） |
 
-测试写法：需要数据库的包在 `TestMain` 里 `testutil.StartPostgres()` 起一个 PG，测试里 `model.InitDB(dsn)`；需要 Redis 的测试调用 `testutil.StartRedis(t)`。参考 `model/main_test.go`。
+测试写法：需要数据库的包在 `TestMain` 里 `testutil.StartPostgres()` 起一个 PG，测试里 `model.InitDB(dsn)`；需要 Redis 的测试调用 `testutil.StartRedis(t)`。参考 `model/main_test.go`。需要远程站点的测试用 `httptest.NewServer(fakesite.New(fakesite.Config{...}))`（`testutil/fakesite`，与 `tools/fakesite` 同一份实现），不要另写假站点。
 
 CI（`.github/workflows/ci.yml`）：后端 gofmt / go vet / go build / go test；前端 bun install / build / typecheck / lint / test（全部阻塞）。

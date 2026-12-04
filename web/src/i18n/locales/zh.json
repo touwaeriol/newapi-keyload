@@ -5873,6 +5873,14 @@
     "(left empty)": "（留空）",
     "Triggered by": "触发",
     "Models supported by this channel, comma separated. Can be left empty: the site template models are used when pushing.": "此渠道支持的模型列表，逗号分隔。可以留空：推送时使用站点模板里的模型。",
-    "Push Logs": "推送日志"
+    "Push Logs": "推送日志",
+    "Username + password is the only sign-in method and cannot be turned off. Self sign-up is closed: admins create accounts in User Management.": "用户名 + 密码是唯一的登录方式，不能关闭。不开放自助注册，账号由管理员在「用户管理」中创建。",
+    "Login Failure Limit": "登录失败限制",
+    "After this many failed sign-ins for one username within the window, that username is locked until the window ends. One IP address may fail 4 times as often.": "同一用户名在时间窗口内登录失败达到次数后，该用户名会被锁定到窗口结束。同一 IP 的上限是该次数的 4 倍。",
+    "Failed attempts before lock": "锁定前允许的失败次数",
+    "Lock window (minutes)": "时间窗口（分钟）",
+    "Default: 5": "默认：5",
+    "Default: 15": "默认：15",
+    "Enter an integer between 1 and 100000": "请输入 1 到 100000 之间的整数"
   }
 }

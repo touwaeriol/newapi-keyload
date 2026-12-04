@@ -5873,6 +5873,14 @@
     "(left empty)": "(left empty)",
     "Triggered by": "Triggered by",
     "Models supported by this channel, comma separated. Can be left empty: the site template models are used when pushing.": "Models supported by this channel, comma separated. Can be left empty: the site template models are used when pushing.",
-    "Push Logs": "Push Logs"
+    "Push Logs": "Push Logs",
+    "Username + password is the only sign-in method and cannot be turned off. Self sign-up is closed: admins create accounts in User Management.": "Username + password is the only sign-in method and cannot be turned off. Self sign-up is closed: admins create accounts in User Management.",
+    "Login Failure Limit": "Login Failure Limit",
+    "After this many failed sign-ins for one username within the window, that username is locked until the window ends. One IP address may fail 4 times as often.": "After this many failed sign-ins for one username within the window, that username is locked until the window ends. One IP address may fail 4 times as often.",
+    "Failed attempts before lock": "Failed attempts before lock",
+    "Lock window (minutes)": "Lock window (minutes)",
+    "Default: 5": "Default: 5",
+    "Default: 15": "Default: 15",
+    "Enter an integer between 1 and 100000": "Enter an integer between 1 and 100000"
   }
 }
