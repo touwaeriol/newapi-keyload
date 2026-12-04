@@ -42,7 +42,7 @@ export const templateExtras = { name_rule: '{supplier}-{type}-{seq}' }
 export function templateToChannelLike(mode: KdTemplateMode): Channel {
   const t = mode.template
   return {
-    id: 0, type: t?.type ?? mode.defaultType, key: '', openai_organization: '', test_model: t?.test_model ?? '', status: 1,
+    id: 0, type: t?.channel_type ?? mode.defaultType, key: '', openai_organization: '', test_model: t?.test_model ?? '', status: 1,
     name: t?.name ?? '', weight: t?.weight ?? 0, created_time: 0, test_time: 0, response_time: 0, base_url: t?.base_url ?? '',
     other: '', balance: 0, balance_updated_time: 0, models: t?.models ?? '', group: t?.group ?? 'default', used_quota: 0,
     model_mapping: t?.model_mapping ?? '', status_code_mapping: t?.status_code_mapping ?? '', priority: t?.priority ?? 0,

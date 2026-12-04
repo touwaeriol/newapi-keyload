@@ -62,9 +62,9 @@ export function PushLogsTable() {
     keyword: globalFilter,
     site_id: f('site_name'),
     result: f('success'),
-    action: f('action'),
+    operation: f('operation'),
     trigger: f('trigger'),
-    supplier_id: f('supplier_name'),
+    owner_id: f('owner_name'),
     start_timestamp: range.start ? Math.floor(range.start.getTime() / 1000) : '',
     end_timestamp: range.end ? Math.floor(range.end.getTime() / 1000) : '',
   }
@@ -73,12 +73,12 @@ export function PushLogsTable() {
   const columns = useMemo<ColumnDef<PushLogRow>[]>(() => [
     { accessorKey: 'created_at', header: t('Time'), size: 160, cell: ({ row }) => <span className='text-muted-foreground font-mono text-xs'>{formatTimestamp(row.original.created_at)}</span> },
     { accessorKey: 'channel_name', header: t('Channel'), size: 160, meta: { mobileTitle: true }, cell: ({ row }) => <button type='button' className='font-medium hover:underline' onClick={() => setDetail(row.original)}>{row.original.channel_name}</button> },
-    ...(isAdmin ? [{ accessorKey: 'supplier_name', header: t('Owner'), size: 140 } as ColumnDef<PushLogRow>] : []),
+    ...(isAdmin ? [{ accessorKey: 'owner_name', header: t('Owner'), size: 140 } as ColumnDef<PushLogRow>] : []),
     { accessorKey: 'site_name', header: t('Site'), size: 110 },
-    { accessorKey: 'action', header: t('Operation'), size: 110, cell: ({ row }) => <StatusBadge label={t(PUSH_LOG_ACTIONS[row.original.action] ?? row.original.action)} autoColor={row.original.action} size='sm' copyable={false} /> },
+    { accessorKey: 'operation', header: t('Operation'), size: 110, cell: ({ row }) => <StatusBadge label={t(PUSH_LOG_ACTIONS[row.original.operation] ?? row.original.operation)} autoColor={row.original.operation} size='sm' copyable={false} /> },
     { accessorKey: 'trigger', header: t('Trigger'), size: 90, cell: ({ row }) => <span className='text-xs'>{t(PUSH_LOG_TRIGGERS[row.original.trigger] ?? row.original.trigger)}</span> },
     { accessorKey: 'success', header: t('Result'), size: 80, meta: { mobileBadge: true }, cell: ({ row }) => (row.original.success ? <StatusBadge label={t('Success')} variant='success' copyable={false} /> : <StatusBadge label={t('Failed')} variant='danger' copyable={false} />) },
-    { accessorKey: 'use_time', header: t('Duration'), size: 80, cell: ({ row }) => <span className='font-mono text-xs'>{row.original.use_time} ms</span> },
+    { accessorKey: 'duration_ms', header: t('Duration'), size: 80, cell: ({ row }) => <span className='font-mono text-xs'>{row.original.duration_ms} ms</span> },
     { accessorKey: 'message', header: t('Message'), size: 260, cell: ({ row }) => <span className='text-muted-foreground truncate text-xs'>{row.original.message}</span> },
   ], [isAdmin, t])
 
@@ -113,8 +113,8 @@ export function PushLogsTable() {
           additionalSearch: <CompactDateTimeRangePicker start={range.start} end={range.end} onChange={(r) => { setRange(r); setPagination((p) => ({ ...p, pageIndex: 0 })) }} />,
           filters: [
             { columnId: 'site_name', title: t('Site'), options: (siteNames.data ?? []).map((s) => ({ label: s.name, value: String(s.id) })), singleSelect: true },
-            ...(isAdmin ? [{ columnId: 'supplier_name', title: t('Owner'), options: (owners.data?.data?.items ?? []).map((u) => ({ label: u.display_name || u.username, value: String(u.id) })), singleSelect: true }] : []),
-            { columnId: 'action', title: t('Operation'), options: Object.entries(PUSH_LOG_ACTIONS).map(([value, label]) => ({ label: t(label), value })), singleSelect: true },
+            ...(isAdmin ? [{ columnId: 'owner_name', title: t('Owner'), options: (owners.data?.data?.items ?? []).map((u) => ({ label: u.display_name || u.username, value: String(u.id) })), singleSelect: true }] : []),
+            { columnId: 'operation', title: t('Operation'), options: Object.entries(PUSH_LOG_ACTIONS).map(([value, label]) => ({ label: t(label), value })), singleSelect: true },
             { columnId: 'trigger', title: t('Trigger'), options: Object.entries(PUSH_LOG_TRIGGERS).map(([value, label]) => ({ label: t(label), value })), singleSelect: true },
             { columnId: 'success', title: t('Result'), options: [{ label: t('Success'), value: 'success' }, { label: t('Failed'), value: 'failed' }], singleSelect: true },
           ],
@@ -124,7 +124,7 @@ export function PushLogsTable() {
         <DialogContent className='sm:max-w-2xl'>
           <DialogHeader>
             <DialogTitle>{t('Push log #{{id}}', { id: detail?.id })}</DialogTitle>
-            <DialogDescription>{detail && `${formatTimestamp(detail.created_at)} · ${t(PUSH_LOG_ACTIONS[detail.action] ?? detail.action)} · ${t(PUSH_LOG_TRIGGERS[detail.trigger] ?? detail.trigger)}`}</DialogDescription>
+            <DialogDescription>{detail && `${formatTimestamp(detail.created_at)} · ${t(PUSH_LOG_ACTIONS[detail.operation] ?? detail.operation)} · ${t(PUSH_LOG_TRIGGERS[detail.trigger] ?? detail.trigger)}`}</DialogDescription>
           </DialogHeader>
           {detail && (
             <div className='flex flex-col gap-3 text-sm'>
@@ -132,7 +132,7 @@ export function PushLogsTable() {
                 <div><div className='text-muted-foreground text-xs'>{t('Channel')}</div><div className='mt-1 font-medium'>{detail.channel_name}</div></div>
                 <div><div className='text-muted-foreground text-xs'>{t('Site')}</div><div className='mt-1'>{detail.site_name}</div></div>
                 <div><div className='text-muted-foreground text-xs'>{t('Result')}</div><div className='mt-1'>{detail.success ? <StatusBadge label={t('Success')} variant='success' copyable={false} /> : <StatusBadge label={t('Failed')} variant='danger' copyable={false} />}</div></div>
-                <div><div className='text-muted-foreground text-xs'>{t('Duration')}</div><div className='mt-1'>{detail.use_time} ms</div></div>
+                <div><div className='text-muted-foreground text-xs'>{t('Duration')}</div><div className='mt-1'>{detail.duration_ms} ms</div></div>
               </div>
               <div className='text-xs font-medium'>{t('Request (Key masked)')}</div>
               <pre className='bg-muted overflow-auto rounded-lg p-3 font-mono text-xs'>{detail.request_summary || '-'}</pre>

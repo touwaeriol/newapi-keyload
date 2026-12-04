@@ -98,8 +98,8 @@ export function PushStatusCell(props: { channelId: number; channelName: string; 
           {m.pushes.map((p) => (
             <span key={p.site_id} title={p.remote_status === 'disabled_by_site' ? p.remote_status_reason : p.reason || t(PUSH_STATUS_META[p.status].label)}>
               <PushBadge
-                status={p.remote_id && p.remote_status === 'disabled_by_site' ? 'failed' : p.status}
-                label={[p.site_name ?? `#${p.site_id}`, !p.remote_id ? '' : p.remote_status === 'disabled_by_site' ? t('Disabled by site') : p.remote_status === 'archived' ? t('Remotely disabled and archived') : '', p.pending_sync ? t('Pending sync') : ''].filter(Boolean).join(' · ')}
+                status={p.remote_channel_id && p.remote_status === 'disabled_by_site' ? 'failed' : p.status}
+                label={[p.site_name ?? `#${p.site_id}`, !p.remote_channel_id ? '' : p.remote_status === 'disabled_by_site' ? t('Disabled by site') : p.remote_status === 'archived' ? t('Remotely disabled and archived') : '', p.pending_sync ? t('Pending sync') : ''].filter(Boolean).join(' · ')}
                 className='cursor-pointer'
               />
             </span>
@@ -157,7 +157,8 @@ export function PushDetailSheet(props: {
   }
 
   const [deleteOpen, setDeleteOpen] = useState(false)
-  const blocked = (p: PushRecord) => p.reason.startsWith('不符合站点规则') || p.reason.startsWith('站点已停用')
+  // skipped because the site is disabled or the rule is not met: a retry cannot change that (withdrawn ones can be re-pushed by admins)
+  const blocked = (p: PushRecord) => p.status === 'skipped' && !p.withdrawn
   const retryable = m?.deleting ? [] : (m?.pushes ?? []).filter((p) => p.status !== 'pushed' && !p.withdrawn && !blocked(p))
 
   return (
@@ -211,13 +212,13 @@ export function PushDetailSheet(props: {
                     </div>
                     <div className='text-muted-foreground mt-2 grid grid-cols-2 gap-1 text-xs'>
                       <span>{t('Applied template: {{name}}', { name: p.template_name ?? t('None (use the channel\'s own fields)') })}</span>
-                      <span>{t('Remote channel ID: {{id}}', { id: p.remote_id ? `#${p.remote_id}` : '-' })}</span>
-                      <span>{t('Last push: {{time}}', { time: p.pushed_at ? formatTimestamp(p.pushed_at) : '-' })}</span>
+                      <span>{t('Remote channel ID: {{id}}', { id: p.remote_channel_id ? `#${p.remote_channel_id}` : '-' })}</span>
+                      <span>{t('Last push: {{time}}', { time: p.last_pushed_at ? formatTimestamp(p.last_pushed_at) : '-' })}</span>
                       <span>{t('Last sync: {{time}}', { time: p.last_synced_at ? formatTimestamp(p.last_synced_at) : '-' })}</span>
-                      {p.remote_id != null && <span>{t('Remote status: {{status}}', { status: p.remote_status === 'disabled_by_site' ? t('Disabled by site') : p.remote_status === 'archived' ? t('Remotely disabled and archived') : t('Enable') })}</span>}
-                      {p.remote_id != null && <span>{t('Used quota (pulled back): {{quota}} (${{usd}})', { quota: (p.remote_used_quota ?? 0).toLocaleString(), usd: ((p.remote_used_quota ?? 0) / 500000).toFixed(2) })}</span>}
+                      {p.remote_channel_id != null && <span>{t('Remote status: {{status}}', { status: p.remote_status === 'disabled_by_site' ? t('Disabled by site') : p.remote_status === 'archived' ? t('Remotely disabled and archived') : t('Enable') })}</span>}
+                      {p.remote_channel_id != null && <span>{t('Used quota (pulled back): {{quota}} (${{usd}})', { quota: (p.used_quota ?? 0).toLocaleString(), usd: ((p.used_quota ?? 0) / 500000).toFixed(2) })}</span>}
                     </div>
-                    {p.remote_id != null && p.remote_status === 'disabled_by_site' && (
+                    {p.remote_channel_id != null && p.remote_status === 'disabled_by_site' && (
                       <div className='bg-warning/10 text-warning mt-2 flex items-start gap-1.5 rounded-md px-2.5 py-2 text-xs'>
                         <Ban className='mt-0.5 size-3.5 shrink-0' />
                         {t('{{reason}} (found by scheduled sync)', { reason: p.remote_status_reason ?? t('The site automatically disabled this channel') })}

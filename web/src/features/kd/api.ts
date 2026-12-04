@@ -38,15 +38,16 @@ export interface PushRecord {
   remote_status?: 'enabled' | 'disabled_by_site' | 'archived'
   remote_status_reason?: string
   pending_sync?: boolean
-  remote_used_quota?: number
+  /** remote used quota pulled by the scheduled sync */
+  used_quota?: number
   last_synced_at?: number
   /** final fields sent to the site: supplier first, template fills the empty ones */
   fields?: MergedField[]
   template_id: number | null
   status: PushStatus
-  remote_id: number | null
+  remote_channel_id: number | null
   reason: string
-  pushed_at: number
+  last_pushed_at: number
 }
 export interface MergedField {
   key: string
@@ -66,7 +67,7 @@ export interface ChannelKdMeta {
   base_url: string
   deleting: DeletingState | null
   last_synced_at: number | null
-  remote_used_quota: number
+  used_quota: number
   pushes: PushRecord[]
 }
 export interface SyncLogRow {
@@ -75,10 +76,10 @@ export interface SyncLogRow {
   created_at: number
   trigger: SyncTrigger
   success: boolean
-  channels: number
-  disabled: number
+  channel_count: number
+  disabled_count: number
   used_quota: number
-  use_time: number
+  duration_ms: number
   message: string
 }
 export interface PushPlanItem {
@@ -103,7 +104,7 @@ export interface SiteTemplate {
   id: number
   site_id: number
   name: string
-  type: number
+  channel_type: number
   is_default: boolean
   group: string
   models: string
@@ -122,12 +123,13 @@ export interface SiteTemplate {
 export interface Site {
   id: number
   name: string
-  site_type: string
+  /** site type: new-api / mangoglow */
+  type: string
   base_url: string
   /** token: API Key / access token + user id (New-Api-User header); password: account login → session */
   auth_type: SiteAuthType
   credential_masked: string
-  credential_user_id: string
+  credential_user_id: number
   login_username: string
   password_masked: string
   /** minutes between scheduled syncs; 0 = off */
@@ -136,14 +138,14 @@ export interface Site {
   status: number
   conn_status: 'ok' | 'fail' | 'unknown'
   latency: number
-  sync_status: 'synced' | 'partial' | 'failed'
-  last_sync_at: number
+  last_sync_status: 'synced' | 'partial' | 'failed' | ''
+  last_synced_at: number
   remote_channel_count: number
   channel_types: number[]
   /** Base URL rule for each accepted type (server fills in the default) */
   type_rules: Record<number, string>
   remark: string
-  created_at: number
+  created_time: number
   template_count: number
   pushed_channels: number
   target_channels: number
@@ -155,14 +157,14 @@ export interface PushLogRow {
   created_at: number
   channel_id: number
   channel_name: string
-  supplier_id: number
-  supplier_name: string
+  owner_id: number
+  owner_name: string
   site_id: number
   site_name: string
-  action: PushLogAction
+  operation: PushLogAction
   trigger: PushLogTrigger
   success: boolean
-  use_time: number
+  duration_ms: number
   message: string
   /** request sent to the site (Key masked by the server) */
   request_summary?: string
@@ -194,7 +196,7 @@ export const getPushPreview = (type: number, baseUrl: string, channelId?: number
   unwrap<PushPlanItem[]>(api.get('/api/channel/push_preview', { params: { type, base_url: baseUrl, channel_id: channelId } }))
 /** Delete flow: remote channels site by site, then the local channel (only when every remote one is gone). */
 export const startChannelDelete = (id: number) =>
-  unwrap<{ site_id: number; site_name: string; remote_id: number }[]>(api.post(`/api/channel/${id}/kd_delete/start`))
+  unwrap<{ site_id: number; site_name: string; remote_channel_id: number }[]>(api.post(`/api/channel/${id}/kd_delete/start`))
 export const deleteChannelOnSite = (id: number, siteId: number) =>
   unwrap<{ ok: boolean; message: string }>(api.post(`/api/channel/${id}/kd_delete/site`, { site_id: siteId }))
 export const finishChannelDelete = (id: number, failures: string[]) =>

@@ -53,7 +53,8 @@ export function SyncBadge(props: { site: Site }) {
     synced: { label: t('Synced'), variant: 'success' as const },
     partial: { label: t('Partially failed'), variant: 'warning' as const },
     failed: { label: t('Sync failed'), variant: 'danger' as const },
-  }[props.site.sync_status]
+    never: { label: t('Not synced yet'), variant: 'neutral' as const },
+  }[props.site.last_sync_status || 'never']
   return <StatusBadge label={m.label} variant={m.variant} copyable={false} />
 }
 

@@ -101,7 +101,7 @@ export function SiteDetail() {
         <SectionPageLayout.Title>
           <span className='flex items-center gap-2'>
             {site?.name}
-            {site && <StatusBadge label={site.site_type} variant='blue' type='badge' copyable={false} />}
+            {site && <StatusBadge label={site.type} variant='blue' type='badge' copyable={false} />}
             {site && site.status !== 1 && <StatusBadge label={t('Deactivated')} variant='neutral' type='badge' copyable={false} />}
           </span>
         </SectionPageLayout.Title>
@@ -124,8 +124,8 @@ export function SiteDetail() {
                   <Kv k='Base URL' v={<span className='font-mono text-xs'>{site.base_url}</span>} />
                   <Kv k={t('Access credentials')} v={<span className='font-mono text-xs'>{site.auth_type === 'password' ? t('Username and password · {{username}} / {{password}}', { username: site.login_username, password: site.password_masked }) : `API Key ${site.credential_masked} · New-Api-User ${site.credential_user_id}`}</span>} />
                   <Kv k={t('Connectivity')} v={<ConnBadge site={site} />} />
-                  <Kv k={t('Sync status')} v={<span className='flex items-center gap-2'><SyncBadge site={site} /><span className='text-muted-foreground text-xs'>{formatTimestamp(site.last_sync_at)}</span></span>} />
-                  <Kv k={t('Site type')} v={<span className='text-xs'>{site.site_type}{SITE_TYPE_CAN_DELETE[site.site_type] === false ? t(' · channels can only be disabled and archived, not deleted') : ''}</span>} />
+                  <Kv k={t('Sync status')} v={<span className='flex items-center gap-2'><SyncBadge site={site} /><span className='text-muted-foreground text-xs'>{formatTimestamp(site.last_synced_at)}</span></span>} />
+                  <Kv k={t('Site type')} v={<span className='text-xs'>{site.type}{SITE_TYPE_CAN_DELETE[site.type] === false ? t(' · channels can only be disabled and archived, not deleted') : ''}</span>} />
                   <Kv k={t('Scheduled sync')} v={<span className='text-xs'>{site.status !== 1 ? t('Site disabled, sync paused') : site.sync_interval ? t('Every {{minutes}} minutes · next {{time}}', { minutes: site.sync_interval, time: formatTimestamp(site.next_sync_at).slice(11, 16) }) : t('Off')}</span>} />
                 </CardContent>
               </Card>
@@ -166,7 +166,7 @@ function TemplatesTab(props: { site: Site }) {
   const [mode, setMode] = useState<KdTemplateMode | null>(null)
   const [toDelete, setToDelete] = useState<SiteTemplate | null>(null)
   const templates = props.site.templates ?? []
-  const missing = props.site.channel_types.filter((ct) => !templates.some((x) => x.type === ct))
+  const missing = props.site.channel_types.filter((ct) => !templates.some((x) => x.channel_type === ct))
   const refresh = () => { qc.invalidateQueries({ queryKey: ['kd-sites'] }); qc.invalidateQueries({ queryKey: ['channels'] }) }
 
   const open = (template?: SiteTemplate, presetType?: number) => {
@@ -181,14 +181,14 @@ function TemplatesTab(props: { site: Site }) {
           toast.error(t('This site does not accept {{type}}; select it in "Accepted channel types" first', { type: typeLabel(type, t) }))
           return
         }
-        if (templates.some((x) => x.type === type && x.id !== template?.id)) {
+        if (templates.some((x) => x.channel_type === type && x.id !== template?.id)) {
           toast.error(t('{{type}} already has a template; each type can have only one, edit the existing template instead', { type: typeLabel(type, t) }))
           return
         }
         await saveTemplate(props.site.id, {
           id: template?.id,
           name: v.name || t('{{type}} template', { type: typeLabel(type, t) }),
-          type,
+          channel_type: type,
           group: Array.isArray(v.group) ? v.group.join(',') : String(v.group ?? ''),
           models: v.models ?? '',
           model_mapping: v.model_mapping ?? '',
@@ -215,10 +215,10 @@ function TemplatesTab(props: { site: Site }) {
     { id: 'name', header: t('Template name'), cell: (x) => (
       <span className='flex items-center gap-2 font-medium'>
         {x.name}
-        {!props.site.channel_types.includes(x.type) && <StatusBadge label={t('Type not accepted')} variant='neutral' type='badge' copyable={false} />}
+        {!props.site.channel_types.includes(x.channel_type) && <StatusBadge label={t('Type not accepted')} variant='neutral' type='badge' copyable={false} />}
       </span>
     ) },
-    { id: 'type', header: t('Channel type'), cell: (x) => <ChannelTypeTag type={x.type} /> },
+    { id: 'type', header: t('Channel type'), cell: (x) => <ChannelTypeTag type={x.channel_type} /> },
     { id: 'group', header: t('Group'), cell: (x) => <BadgeListCell items={x.group.split(',').filter(Boolean).map((g) => <StatusBadge key={g} label={g} autoColor={g} size='sm' copyable={false} />)} /> },
     { id: 'models', header: t('Models'), cell: (x) => <BadgeListCell items={x.models.split(',').filter(Boolean).map((m) => <StatusBadge key={m} label={m} autoColor={m} size='sm' className='font-mono' copyable={false} />)} /> },
     { id: 'pw', header: t('Priority / Weight'), cell: (x) => <span className='tabular-nums'>{x.priority} / {x.weight}</span> },
@@ -326,7 +326,7 @@ function TypesTab(props: { site: Site; onSaved: () => void }) {
           <div className='grid max-h-72 gap-2 overflow-y-auto sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'>
             {options.map((o) => {
               const on = selected.includes(o.value)
-              const n = templates.filter((x) => x.type === o.value).length
+              const n = templates.filter((x) => x.channel_type === o.value).length
               return (
                 <label key={o.value} className={cn('border-border/60 hover:bg-muted/50 flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2 text-sm transition-colors', on && 'border-primary/35 bg-primary/5 ring-primary/20 ring-1')}>
                   <Checkbox checked={on} onCheckedChange={() => toggle(o.value)} />
@@ -352,7 +352,7 @@ function TypesTab(props: { site: Site; onSaved: () => void }) {
               <div key={ct} className='border-border/60 grid gap-2 rounded-lg border p-3 md:grid-cols-[180px_minmax(0,1fr)_auto] md:items-start'>
                 <div className='flex min-w-0 flex-col gap-1 pt-1'>
                   <ChannelTypeTag type={ct} />
-                  <span className='text-muted-foreground truncate text-xs'>{t('Template: {{name}}', { name: templates.find((x) => x.type === ct)?.name ?? t('None') })}</span>
+                  <span className='text-muted-foreground truncate text-xs'>{t('Template: {{name}}', { name: templates.find((x) => x.channel_type === ct)?.name ?? t('None') })}</span>
                 </div>
                 <div className='flex min-w-0 flex-col gap-1'>
                   <Input
@@ -470,7 +470,7 @@ function RuleTestDialog(props: { typeName: string; rule: string; onClose: () => 
               return (
                 <div key={i} className='flex items-center gap-2 text-xs'>
                   {r.ok ? <CheckCircle2 className='text-success size-3.5' /> : <XCircle className='text-destructive size-3.5' />}
-                  <span className='font-mono'>{u.trim() || t('(empty)')}</span>
+                  <span className='font-mono'>{u.trim() || t('(left empty)')}</span>
                   <span className='text-muted-foreground'>{r.error ? t('Rule is invalid') : r.ok ? t('Matches, will push') : t('Does not match, skipped')}</span>
                 </div>
               )
@@ -506,9 +506,9 @@ function ChannelsTab(props: { site: Site }) {
           { id: 'owner', header: t('Owner user'), cell: (c) => c.owner_name },
           { id: 'type', header: t('Type'), cell: (c) => <ChannelTypeTag type={c.type} /> },
           { id: 'tpl', header: t('Applied template'), cell: (c) => c.push.template_name ?? props.site.templates?.find((x) => x.id === c.push.template_id)?.name ?? '-' },
-          { id: 'remote', header: t('Remote channel ID'), cell: (c) => (c.push.remote_id ? `#${c.push.remote_id}` : '-') },
+          { id: 'remote', header: t('Remote channel ID'), cell: (c) => (c.push.remote_channel_id ? `#${c.push.remote_channel_id}` : '-') },
           { id: 'status', header: t('Push status'), cell: (c) => <span className='flex flex-col items-start gap-1'><PushBadge status={c.push.status} />{c.push.reason && <span className='text-muted-foreground max-w-72 font-mono text-xs break-all'>{c.push.reason}</span>}</span> },
-          { id: 'at', header: t('Last push'), cell: (c) => <span className='text-muted-foreground text-xs'>{c.push.pushed_at ? formatTimestamp(c.push.pushed_at) : '-'}</span> },
+          { id: 'at', header: t('Last push'), cell: (c) => <span className='text-muted-foreground text-xs'>{c.push.last_pushed_at ? formatTimestamp(c.push.last_pushed_at) : '-'}</span> },
         ]}
       />
       {detail && <PushDetailSheet open onOpenChange={(v) => !v && setDetail(null)} channelId={detail.id} channelName={detail.name} channelType={detail.type} />}
@@ -531,12 +531,12 @@ function SyncTab(props: { site: Site }) {
         emptyContent={t('No sync records yet')}
         columns={[
           { id: 'at', header: t('Time'), cell: (l) => <span className='text-muted-foreground text-xs'>{formatTimestamp(l.created_at)}</span> },
-          { id: 'trigger', header: t('Trigger'), cell: (l) => <StatusBadge label={t(SYNC_TRIGGERS[l.trigger])} variant={l.trigger === 'scheduled' ? 'neutral' : 'blue'} size='sm' copyable={false} /> },
+          { id: 'trigger', header: t('Triggered by'), cell: (l) => <StatusBadge label={t(SYNC_TRIGGERS[l.trigger])} variant={l.trigger === 'scheduled' ? 'neutral' : 'blue'} size='sm' copyable={false} /> },
           { id: 'result', header: t('Result'), cell: (l) => (l.success ? <StatusBadge label={t('Success')} variant='success' copyable={false} /> : <StatusBadge label={t('Failed')} variant='danger' copyable={false} />) },
-          { id: 'n', header: t('Synced channels'), cell: (l) => <span className='tabular-nums'>{l.channels}</span> },
-          { id: 'dis', header: t('Disabled by site'), cell: (l) => (l.disabled ? <StatusBadge label={String(l.disabled)} variant='warning' copyable={false} /> : <span className='text-muted-foreground'>0</span>) },
+          { id: 'n', header: t('Synced channels'), cell: (l) => <span className='tabular-nums'>{l.channel_count}</span> },
+          { id: 'dis', header: t('Disabled by site'), cell: (l) => (l.disabled_count ? <StatusBadge label={String(l.disabled_count)} variant='warning' copyable={false} /> : <span className='text-muted-foreground'>0</span>) },
           { id: 'quota', header: t('New used quota'), cell: (l) => <span className='tabular-nums text-xs'>{t('{{quota}} (${{usd}})', { quota: l.used_quota.toLocaleString(), usd: (l.used_quota / 500000).toFixed(2) })}</span> },
-          { id: 'time', header: t('Duration'), cell: (l) => <span className='font-mono text-xs'>{l.use_time} ms</span> },
+          { id: 'time', header: t('Duration'), cell: (l) => <span className='font-mono text-xs'>{l.duration_ms} ms</span> },
           { id: 'msg', header: t('Message'), cell: (l) => <span className='text-muted-foreground text-xs'>{l.message}</span> },
         ]}
       />

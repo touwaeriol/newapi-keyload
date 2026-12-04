@@ -33,6 +33,7 @@ import { StatCard } from '@/features/dashboard/components/ui/stat-card'
 
 import { getOverview, kdKeys, pushChannel, type Site, useIsAdmin } from './api'
 import { KdChart } from './charts'
+import { SyncBadge } from '@/features/sites/shared'
 import { getDashboardChartColors } from '@/features/dashboard/lib/charts'
 
 const compact = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}K` : String(n))
@@ -159,10 +160,10 @@ export function KdOverview() {
               getRowKey={(s) => s.id}
               columns={[
                 { id: 'name', header: t('Site'), cell: (s) => <span className='font-medium'>{s.name}</span> },
-                { id: 'type', header: t('Type'), cell: (s) => <StatusBadge label={s.site_type} variant='blue' type='badge' copyable={false} /> },
+                { id: 'type', header: t('Type'), cell: (s) => <StatusBadge label={s.type} variant='blue' type='badge' copyable={false} /> },
                 { id: 'conn', header: t('Connectivity'), cell: (s) => <ConnBadge site={s} /> },
-                { id: 'sync', header: t('Sync'), cell: (s) => <StatusBadge label={{ synced: t('Synced'), partial: t('Partially failed'), failed: t('Sync failed') }[s.sync_status]} variant={({ synced: 'success', partial: 'warning', failed: 'danger' } as const)[s.sync_status]} copyable={false} /> },
-                { id: 'last', header: t('Last sync'), cell: (s) => <span className='text-muted-foreground text-xs'>{s.status === 1 ? formatTimestamp(s.last_sync_at).slice(5, 16) : t('Paused')}</span> },
+                { id: 'sync', header: t('Sync'), cell: (s) => <SyncBadge site={s} /> },
+                { id: 'last', header: t('Last sync'), cell: (s) => <span className='text-muted-foreground text-xs'>{s.status === 1 ? formatTimestamp(s.last_synced_at).slice(5, 16) : t('Paused')}</span> },
                 { id: 'n', header: isAdmin ? t('Pushed channels') : t('My channels'), cell: (s) => <span className='tabular-nums'>{s.my_channels}</span> },
               ]}
             />

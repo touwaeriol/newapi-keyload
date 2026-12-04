@@ -59,7 +59,7 @@ export function Sites() {
     setTesting((x) => ({ ...x, [s.id]: true }))
     try {
       const r = await testSite(s.id)
-      toast.success(t('{{name}} is reachable ({{latency}}ms, {{siteType}} {{version}}, {{auth}})', { name: s.name, latency: r.latency, siteType: s.site_type, version: r.version, auth: s.auth_type === 'password' ? t('Account login succeeded') : t('API Key is valid') }))
+      toast.success(t('{{name}} is reachable ({{latency}}ms, {{siteType}} {{version}}, {{auth}})', { name: s.name, latency: r.latency, siteType: s.type, version: r.version, auth: s.auth_type === 'password' ? t('Account login succeeded') : t('API Key is valid') }))
     } catch (e) {
       toast.error(t('{{name}} connection failed: {{message}}', { name: s.name, message: (e as Error).message }))
     } finally {
@@ -83,7 +83,7 @@ export function Sites() {
         </div>
       ),
     },
-    { accessorKey: 'site_type', header: t('Site type'), size: 100, cell: ({ row }) => <StatusBadge label={row.original.site_type} variant='blue' type='badge' copyable={false} /> },
+    { accessorKey: 'type', header: t('Site type'), size: 100, cell: ({ row }) => <StatusBadge label={row.original.type} variant='blue' type='badge' copyable={false} /> },
     {
       accessorKey: 'status', header: t('Status'), meta: { mobileBadge: true }, size: 90,
       cell: ({ row }) => row.original.status === 1 ? <StatusBadge label={t('Enabled')} variant='success' copyable={false} /> : <StatusBadge label={t('Disabled')} variant='danger' copyable={false} />,
@@ -113,7 +113,7 @@ export function Sites() {
       cell: ({ row }) => (
         <div className='flex flex-col'>
           <SyncBadge site={row.original} />
-          <span className='text-muted-foreground text-[11px]'>{formatTimestamp(row.original.last_sync_at)}</span>
+          <span className='text-muted-foreground text-[11px]'>{formatTimestamp(row.original.last_synced_at)}</span>
         </div>
       ),
     },

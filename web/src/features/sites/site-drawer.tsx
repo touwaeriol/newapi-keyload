@@ -65,11 +65,11 @@ export function SiteMutateDrawer(props: { open: boolean; onOpenChange: (v: boole
   useEffect(() => {
     if (!props.open) return
     setName(props.site?.name ?? '')
-    setSiteType(props.site?.site_type ?? 'new-api')
+    setSiteType(props.site?.type ?? 'new-api')
     setBaseUrl(props.site?.base_url ?? '')
     setAuthType(props.site?.auth_type ?? 'api_key')
     setCredential('')
-    setUserId(props.site?.credential_user_id ?? '1')
+    setUserId(String(props.site?.credential_user_id ?? 1))
     setUsername(props.site?.login_username ?? '')
     setPassword('')
     setSyncInterval(String(props.site?.sync_interval ?? 10))
@@ -102,7 +102,7 @@ export function SiteMutateDrawer(props: { open: boolean; onOpenChange: (v: boole
     }
     setSaving(true)
     try {
-      const payload = { name, site_type: siteType, base_url: baseUrl, auth_type: authType, credential, credential_user_id: userId, login_username: username, password, sync_interval: Number(syncInterval), status: enabled ? 1 : 2, remark }
+      const payload = { name, type: siteType, base_url: baseUrl, auth_type: authType, credential, credential_user_id: Number(userId) || 0, login_username: username, password, sync_interval: Number(syncInterval), status: enabled ? 1 : 2, remark }
       if (editing && props.site) {
         await updateSite({ id: props.site.id, ...payload })
         toast.success(t('Site saved'))

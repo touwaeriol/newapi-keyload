@@ -43,7 +43,7 @@ export const BASE_URL_RULE_EXAMPLES: { rule: string; desc: string }[] = [
   { rule: 'base_url in ["https://api.openai.com", "https://api.anthropic.com"]', desc: 'Must be one of the listed addresses' },
   { rule: 'base_url matches "^https://[a-z0-9-]+\\.example\\.com$"', desc: 'Must match the regular expression' },
   { rule: 'base_url == null || base_url matches "^https://"', desc: 'Empty, or any https address' },
-  { rule: 'true', desc: 'No restriction' },
+  { rule: 'true', desc: 'Unrestricted' },
 ]
 
 /** A rule syntax error: `key` is an i18n key, `params` its interpolation values. */

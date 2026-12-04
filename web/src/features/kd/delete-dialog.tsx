@@ -28,7 +28,7 @@ import { cn } from '@/lib/utils'
 
 import { deleteChannelOnSite, finishChannelDelete, startChannelDelete } from './api'
 
-type Step = { site_id: number; site_name: string; remote_id: number; state: 'waiting' | 'running' | 'ok' | 'failed'; message: string }
+type Step = { site_id: number; site_name: string; remote_channel_id: number; state: 'waiting' | 'running' | 'ok' | 'failed'; message: string }
 
 /**
  * KeyDispatch delete: remote channels are deleted site by site first; the local channel is
@@ -101,7 +101,7 @@ export function KdDeleteChannelDialog(props: { open: boolean; onOpenChange: (v: 
                   {st.state === 'ok' && <CheckCircle2 className='text-success size-4' />}
                   {st.state === 'failed' && <AlertCircle className='text-destructive size-4' />}
                   <span className='font-medium'>{st.site_name}</span>
-                  <span className='text-muted-foreground text-xs'>{t('Remote channel #{{id}}', { id: st.remote_id })}</span>
+                  <span className='text-muted-foreground text-xs'>{t('Remote channel #{{id}}', { id: st.remote_channel_id })}</span>
                   <span className='flex-1' />
                   <span className='text-xs'>{{ waiting: t('Awaiting'), running: t('Deleting…'), ok: t('Deleted remotely'), failed: t('Failed') }[st.state]}</span>
                 </div>
