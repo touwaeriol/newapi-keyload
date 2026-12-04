@@ -44,7 +44,7 @@ docs/              文档（只允许 .md 入库）
 
 | 表 | 模型 | 说明 |
 |---|---|---|
-| users | `User` | new-api 用户字段子集：username（唯一）、password（bcrypt）、display_name、role（1 供应商 / 10 管理员 / 100 超管，数值同 new-api）、status（1 启用 / 2 禁用）、email、access_token（个人访问令牌）、auth_version、软删除 |
+| users | `User` | new-api 用户字段子集：username（唯一）、password（bcrypt）、display_name、role（1 供应商 / 10 管理员 / 100 超管，数值同 new-api）、status（1 启用 / 2 禁用）、email、auth_version、软删除。不含 2FA、Passkey、OAuth、访问令牌相关字段 |
 | options | `Option` | 系统设置 KV（key 主键） |
 | sites | `Site` | 推送目标：name、type（`new-api` / `mangoglow`）、base_url、auth_type（`api_key` / `password`）、credential（**AES-256-GCM 加密**，JSON 不输出）、credential_user_id（api_key 方式下发 `New-Api-User`）、login_username（password 方式）、user_id（创建者）、status（1 启用 / 2 停用）、sync_interval（分钟，0 关闭，默认 10 由 service 设）、last_synced_at、last_sync_status、remark |
 | site_channel_types | `SiteChannelType` | 站点可接收的渠道类型：(site_id, channel_type) 唯一，base_url_rule（空 = `base_url == null`） |
@@ -59,7 +59,7 @@ docs/              文档（只允许 .md 入库）
 ## 4. 模块划分（后续任务）
 
 ### 4.1 账号与权限
-- 登录（用户名 + 密码，session cookie 用 `SESSION_SECRET` 签名）、个人资料、访问令牌；关闭自助注册，账号只能由管理员创建。
+- 登录只做用户名 + 密码（session cookie 用 `SESSION_SECRET` 签名），不做 2FA、Passkey、OAuth、访问令牌；个人资料只保留基本信息和改密码。关闭自助注册，账号只能由管理员创建。前端相应入口由前端任务去掉。
 - Casbin：供应商只能访问自己的渠道 / 日志 / 概括；管理员是超集，另可访问用户管理、站点管理、系统设置。
 - 接口沿用 new-api：`/api/user/*`、`/api/option/*`。首次启动创建 root 账号。
 

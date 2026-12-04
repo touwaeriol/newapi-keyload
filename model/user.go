@@ -4,6 +4,7 @@ import "gorm.io/gorm"
 
 // User is a platform account: supplier (供应商, role 1) or admin (role >= 10).
 // Accounts are created by admins only; there is no self sign-up.
+// Login is username + password only: no 2FA, passkey, OAuth or access tokens.
 // Fields are a subset of new-api's model.User so the reused frontend keeps working.
 type User struct {
 	Id          int            `json:"id"`
@@ -13,7 +14,6 @@ type User struct {
 	Role        int            `json:"role" gorm:"type:int;default:1"`
 	Status      int            `json:"status" gorm:"type:int;default:1"`
 	Email       string         `json:"email" gorm:"type:varchar(128);index"`
-	AccessToken *string        `json:"-" gorm:"type:char(32);column:access_token;uniqueIndex"` // personal API access token
 	Remark      string         `json:"remark,omitempty" gorm:"type:varchar(255)"`
 	Setting     string         `json:"setting" gorm:"type:text"`
 	CreatedAt   int64          `json:"created_at" gorm:"autoCreateTime"`
