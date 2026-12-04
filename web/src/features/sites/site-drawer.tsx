@@ -82,7 +82,7 @@ export function SiteMutateDrawer(props: { open: boolean; onOpenChange: (v: boole
     setTestState('testing')
     try {
       if (!editing && (authType === 'api_key' ? !credential.trim() || !userId.trim() : !username.trim() || !password)) throw new Error(authType === 'api_key' ? t('Please fill in the API Key and user ID first') : t('Please fill in the username and password first'))
-      const r = await testSite(props.site?.id, { auth_type: authType, base_url: baseUrl })
+      const r = await testSite(props.site?.id, { type: siteType, auth_type: authType, base_url: baseUrl, credential, credential_user_id: Number(userId) || 0, login_username: username, password })
       setTestState('ok')
       setTestMsg(authType === 'api_key'
         ? t('{{latency}}ms · {{siteType}} {{version}} · API Key has admin permission (New-Api-User: {{userId}}) · {{count}} channels on the remote site', { latency: r.latency, siteType, version: r.version, userId, count: r.remote_channel_count })

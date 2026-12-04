@@ -49,6 +49,8 @@ func TestMigrateSmoke(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "token-abcdefgh-1234", plain)
 	assert.Equal(t, "toke****1234", stored.MaskedCredential())
+	stored.AuthType = constant.SiteAuthPassword
+	assert.Equal(t, "********", stored.MaskedCredential(), "a password must not leak its prefix or suffix")
 
 	channel := &Channel{Type: 1, Key: "sk-test", Name: "c1", OwnerId: 1, ChannelInfo: ChannelInfo{IsMultiKey: true, MultiKeySize: 2, MultiKeyMode: "polling"}}
 	require.NoError(t, DB.Create(channel).Error)

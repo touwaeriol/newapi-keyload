@@ -48,6 +48,13 @@ func redactValue(v any) any {
 	switch t := v.(type) {
 	case map[string]any:
 		for k, val := range t {
+			if strings.EqualFold(k, "password") {
+				// unlike a key, a password's prefix/suffix tells nothing useful: hide it completely
+				if val != nil {
+					t[k] = "********"
+				}
+				continue
+			}
 			if _, ok := sensitiveJSONKeys[strings.ToLower(k)]; ok {
 				t[k] = maskAny(val)
 				continue

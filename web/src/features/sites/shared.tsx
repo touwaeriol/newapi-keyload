@@ -40,6 +40,7 @@ export function ConnBadge(props: { site: Site; testing?: boolean }) {
   if (props.testing) return <StatusBadge label={t('Testing…')} variant='info' pulse copyable={false} />
   if (props.site.status !== 1) return <StatusBadge label={t('Deactivated')} variant='neutral' copyable={false} />
   if (props.site.conn_status === 'ok') return <StatusBadge label={t('Online · {{latency}}ms', { latency: props.site.latency })} variant='success' showDot copyable={false} />
+  if (props.site.conn_status === 'unknown') return <StatusBadge label={t('Not tested')} variant='neutral' showDot copyable={false} />
   return <StatusBadge label={t('Connection failed')} variant='danger' showDot copyable={false} />
 }
 

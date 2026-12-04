@@ -255,23 +255,31 @@ mangoglow 创建渠道时请求体顶层必须带 `security_gateway`。平台默
 5. 删除中 / 删除部分失败的渠道冻结：不参与自动推送，不能编辑、启停、重试，只能重试删除。
 6. 每次远程调用写一条推送日志（操作：创建 / 更新 / 删除 / 禁用并归档；触发方式：自动 / 手动重试 / 管理员撤回 / 用户删除），请求和响应摘要已脱敏；定时同步另写同步记录。
 
-接口（沿用 new-api 的 `/api/user/*`、`/api/option/*`，以下推送相关接口按设计说明第 7 节，联调完成后以代码为准）：
+接口（下表按 `router/api-router.go` 实际路由整理；带「管理员」的接口对供应商返回 403，渠道、推送日志、概括接口对供应商只返回自己的数据）：
 
 | 接口 | 说明 |
 |---|---|
-| `POST /api/user/login`、`POST /api/user/auth/refresh`、`POST /api/user/auth/logout` | 登录、刷新 access token、登出 |
-| `GET/PUT /api/user/self` | 个人资料（显示名称）、改密码 |
-| `GET/POST/PUT /api/user/`、`GET /api/user/search`、`GET/DELETE /api/user/:id`、`POST /api/user/manage` | 用户管理（管理员） |
-| `GET/PUT /api/option/` | 系统设置（管理员） |
-| `GET/POST/PUT/DELETE /api/site/`、`POST /api/site/:id/test`、`POST /api/site/:id/sync`、`GET /api/site/:id/sync_logs` | 站点管理、连通性测试、立即同步、同步记录（管理员） |
-| `POST/PUT /api/site/:id/template`、`DELETE /api/site/:id/template/:tid` | 模板（管理员） |
-| `GET /api/channel/kd_meta` | 渠道的推送状态、合并字段、最近同步时间 |
+| `GET /api/status`、`GET /api/setup`、`GET /api/notice` | 公开：系统名称 / Logo 等前端状态、初始化状态（固定为已初始化）、公告 |
+| `POST /api/user/login`、`POST /api/user/auth/refresh`、`POST /api/user/auth/logout` | 登录（用户名 + 密码）、用 refresh cookie 换新的 access token、登出 |
+| `GET/PUT /api/user/self` | 个人资料（显示名称）、改密码（需要原密码；改密后其他会话全部失效，返回新的 access token） |
+| `GET/POST/PUT /api/user/`、`GET /api/user/search`、`GET/DELETE /api/user/:id`、`POST /api/user/manage` | 用户管理（管理员）；`manage` 的 action：enable / disable / promote / demote / delete |
+| `GET/PUT /api/option/` | 系统设置（管理员），只接受四个分区里的键 |
+| `GET /api/site/`、`GET /api/site/:id`、`POST/PUT /api/site/`、`DELETE /api/site/:id` | 站点列表、详情（含可接收类型、规则、模板）、新建、修改（含可接收类型和规则 `channel_types` / `type_rules`）、删除（管理员） |
+| `POST /api/site/test`、`POST /api/site/:id/test` | 测试连接（管理员）：带上凭据时测试凭据和管理员权限，不带时只测连通性；已有站点不带凭据时用已保存的凭据 |
+| `POST /api/site/:id/sync`、`GET /api/site/:id/sync_logs` | 立即同步、同步记录（管理员） |
+| `GET /api/site/templates`、`POST/PUT /api/site/:id/template`、`DELETE /api/site/:id/template/:tid` | 全部模板、新建 / 修改模板、删除模板（管理员）。模板改动不会自动重推已推送的渠道 |
+| `GET/POST/PUT /api/channel/`、`GET /api/channel/search`、`GET /api/channel/:id` | 渠道列表、新建（单个 / 批量 / 多 Key 聚合）、修改、搜索、详情；保存后自动推送 |
+| `POST /api/channel/:id/status`、`POST /api/channel/status/batch`、`POST /api/channel/batch/tag` | 启停（同步到已推送站点）、批量启停、批量设标签 |
+| `GET /api/channel/kd_meta` | 每个渠道的所属用户、推送状态（每站点一条，含合并后字段及来源）、删除状态、最近同步 |
 | `GET /api/channel/push_preview?type=&base_url=&channel_id=` | 编辑抽屉里的「将自动推送到」预览 |
-| `POST /api/channel/:id/push` | 手动重试推送 |
-| `DELETE /api/channel/:id/push/:siteId` | 从站点撤回（管理员） |
-| `POST /api/channel/:id/kd_delete/start` → `POST .../kd_delete/site` → `POST .../kd_delete/finish` | 逐站点删除渠道；`DELETE /api/channel/:id` 和批量删除走同样逻辑 |
-| `GET /api/push_log/` | 推送日志 |
-| `GET /api/kd/overview`、`GET /api/kd/site_names` | 概括、站点名称 |
+| `POST /api/channel/:id/push` | 重试推送；管理员带 `{"site_id": N}` 时对已撤回的站点「重新推送」 |
+| `DELETE /api/channel/:id/push/:siteId` | 从站点撤回（管理员）：删除远程渠道（mangoglow 为禁用并归档） |
+| `POST /api/channel/:id/kd_delete/start` → `POST .../kd_delete/site` → `POST .../kd_delete/finish` | 逐站点删除渠道；`DELETE /api/channel/:id` 和 `POST /api/channel/batch`（批量删除）走同样逻辑 |
+| `GET /api/push_log/` | 推送日志（每次远程调用一条，已脱敏） |
+| `GET /api/kd/overview`、`GET /api/kd/site_names` | 概括页数据、站点名称（供筛选） |
+| `GET /api/channel/models`、`GET /api/channel/ops`、`GET /api/group/`、`GET /api/prefill_group`、`GET /api/user/2fa/status`、`GET /api/user/passkey`、`GET /api/authz/catalog` | 兼容 new-api 前端的只读接口：渠道和模板里出现过的模型、分组；2FA / Passkey 固定为未开启；权限目录为空 |
+
+new-api 渠道页原有的测试渠道、查询余额、获取上游模型、复制渠道、多 Key 管理、标签模式等接口没有实现（返回 403），对应入口已从渠道行菜单移除；渠道表单里的「从上游获取」按钮目前仍会报无权限。
 
 需要登录的接口都要在 `service/authz/policy.csv` 里有一行策略（角色、路径、方法），没有策略的接口对所有人返回 403。
 
