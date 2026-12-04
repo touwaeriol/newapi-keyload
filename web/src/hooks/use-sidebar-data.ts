@@ -18,7 +18,6 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import {
   Activity,
-  BookOpen,
   FileText,
   Radio,
   Server,
@@ -64,11 +63,6 @@ export function useSidebarData(): SidebarData {
           // the only new-api admin entry kept
           { title: '系统设置', url: '/system-settings/site', activeUrls: ['/system-settings'], icon: Settings },
         ],
-      },
-      {
-        id: 'prototype',
-        title: '原型',
-        items: [{ title: '设计说明', url: '/design-notes', icon: BookOpen }],
       },
     ],
   }

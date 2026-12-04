@@ -64,13 +64,9 @@ export function publishAuthSessionEvent(
   }
 
   if (typeof BroadcastChannel !== 'undefined') {
-    try {
-      authSyncPublisher ??= new BroadcastChannel(AUTH_SYNC_CHANNEL)
-      authSyncPublisher.postMessage(event)
-      return
-    } catch {
-      // opaque origins (sandboxed iframes) may refuse BroadcastChannel: fall through
-    }
+    authSyncPublisher ??= new BroadcastChannel(AUTH_SYNC_CHANNEL)
+    authSyncPublisher.postMessage(event)
+    return
   }
 
   try {
@@ -96,21 +92,15 @@ export function subscribeAuthSessionEvents(
     }
   }
 
-  let channel: BroadcastChannel | null = null
-  try {
-    if (typeof BroadcastChannel !== 'undefined') channel = new BroadcastChannel(AUTH_SYNC_CHANNEL)
-  } catch {
-    channel = null // opaque origins (sandboxed iframes) may refuse BroadcastChannel
-  }
-  if (channel) {
-    const bc = channel
+  if (typeof BroadcastChannel !== 'undefined') {
+    const channel = new BroadcastChannel(AUTH_SYNC_CHANNEL)
     const handleMessage = (message: MessageEvent<unknown>) => {
       deliver(message.data)
     }
-    bc.addEventListener('message', handleMessage)
+    channel.addEventListener('message', handleMessage)
     return () => {
-      bc.removeEventListener('message', handleMessage)
-      bc.close()
+      channel.removeEventListener('message', handleMessage)
+      channel.close()
     }
   }
 
