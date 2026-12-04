@@ -34,7 +34,7 @@ func TestMigrateSmoke(t *testing.T) {
 	t.Cleanup(func() { _ = CloseDB() })
 	require.NoError(t, Migrate(DB), "second migration must be a no-op")
 
-	for _, table := range []string{"users", "options", "sites", "site_channel_types", "templates", "channels", "push_records", "push_logs", "sync_logs"} {
+	for _, table := range []string{"users", "user_sessions", "options", "sites", "site_channel_types", "templates", "channels", "push_records", "push_logs", "sync_logs"} {
 		assert.True(t, DB.Migrator().HasTable(table), table)
 	}
 

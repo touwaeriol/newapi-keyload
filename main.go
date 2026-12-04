@@ -16,6 +16,8 @@ import (
 	"github.com/touwaeriol/newapi-keyload/middleware"
 	"github.com/touwaeriol/newapi-keyload/model"
 	"github.com/touwaeriol/newapi-keyload/router"
+	"github.com/touwaeriol/newapi-keyload/service"
+	"github.com/touwaeriol/newapi-keyload/service/authz"
 )
 
 // web/dist always contains .gitkeep, so the binary builds even before the frontend is built.
@@ -42,6 +44,18 @@ func main() {
 	}()
 	if err := common.InitRedis(cfg.RedisConnString); err != nil {
 		common.FatalLog("failed to init Redis: " + err.Error())
+	}
+	if !common.RedisEnabled {
+		common.SysLog("login failure limiting uses in-process counters (Redis disabled); do not run several instances")
+	}
+	if err := service.InitOptionMap(); err != nil {
+		common.FatalLog("failed to load options: " + err.Error())
+	}
+	if _, err := authz.Enforcer(); err != nil {
+		common.FatalLog("failed to load authorization policies: " + err.Error())
+	}
+	if err := service.EnsureInitialAdmin(cfg.InitialAdminUsername, cfg.InitialAdminPassword); err != nil {
+		common.FatalLog("failed to create initial admin: " + err.Error())
 	}
 
 	gin.SetMode(cfg.GinMode)
