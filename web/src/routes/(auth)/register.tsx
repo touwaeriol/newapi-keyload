@@ -18,12 +18,10 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { createFileRoute, redirect } from '@tanstack/react-router'
 
+// KeyDispatch: username + password sign-in only (no registration, 2FA, OAuth
+// or password reset), so this route just sends people back to the sign-in page.
 export const Route = createFileRoute('/(auth)/register')({
-  beforeLoad: ({ location }) => {
-    throw redirect({
-      to: '/sign-up',
-      search: location.search,
-      replace: true,
-    })
+  beforeLoad: () => {
+    throw redirect({ to: '/sign-in' })
   },
 })

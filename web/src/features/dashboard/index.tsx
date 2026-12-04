@@ -31,13 +31,13 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
+import { KdOverview } from '@/features/kd/overview'
 import { ROLE } from '@/lib/roles'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth-store'
 
 import { ModelsChartPreferences } from './components/models/models-chart-preferences'
 import { ModelsFilter } from './components/models/models-filter-dialog'
-import { KdOverview } from '@/features/kd/overview'
 import { DEFAULT_TIME_GRANULARITY } from './constants'
 import {
   buildDefaultDashboardFilters,
@@ -320,7 +320,7 @@ export function Dashboard() {
   return (
     <SectionPageLayout>
       <SectionPageLayout.Title>
-        {activeSection === 'overview' ? '概括' : t(meta.titleKey)}
+        {activeSection === 'overview' ? t('Summary') : t(meta.titleKey)}
       </SectionPageLayout.Title>
       <SectionPageLayout.Content>
         <div className='space-y-3 sm:space-y-4'>

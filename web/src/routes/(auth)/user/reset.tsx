@@ -16,21 +16,12 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { createFileRoute, useSearch } from '@tanstack/react-router'
+import { createFileRoute, redirect } from '@tanstack/react-router'
 
-import {
-  ResetPasswordConfirm,
-  type ResetPasswordSearchParams,
-} from '@/features/auth/reset-password-confirm'
-
+// KeyDispatch: username + password sign-in only (no registration, 2FA, OAuth
+// or password reset), so this route just sends people back to the sign-in page.
 export const Route = createFileRoute('/(auth)/user/reset')({
-  component: UserResetPassword,
+  beforeLoad: () => {
+    throw redirect({ to: '/sign-in' })
+  },
 })
-
-function UserResetPassword() {
-  const search = useSearch({
-    from: '/(auth)/user/reset',
-  }) as ResetPasswordSearchParams
-
-  return <ResetPasswordConfirm email={search?.email} token={search?.token} />
-}
