@@ -31,18 +31,15 @@ import { PanelWrapper } from '@/features/dashboard/components/ui/panel-wrapper'
 import { StatCard } from '@/features/dashboard/components/ui/stat-card'
 
 
-import { getOverview, kdKeys, pushChannel, type Site, useIsAdmin } from './api'
+import { getOverview, kdKeys, pushChannel, useIsAdmin } from './api'
 import { KdChart } from './charts'
-import { SyncBadge } from '@/features/sites/shared'
+import { ConnBadge, SyncBadge } from '@/features/sites/shared'
 import { getDashboardChartColors } from '@/features/dashboard/lib/charts'
 
-const compact = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}K` : String(n))
-
-function ConnBadge(props: { site: Site }) {
-  const { t } = useTranslation()
-  if (props.site.status !== 1) return <StatusBadge label={t('Deactivated')} variant='neutral' copyable={false} />
-  if (props.site.conn_status === 'ok') return <StatusBadge label={t('Online · {{latency}}ms', { latency: props.site.latency })} variant='success' showDot copyable={false} />
-  return <StatusBadge label={t('Connection failed')} variant='danger' showDot copyable={false} />
+function compact(n: number): string {
+  if (n >= 1e6) return `${(n / 1e6).toFixed(1)}M`
+  if (n >= 1e3) return `${(n / 1e3).toFixed(1)}K`
+  return String(n)
 }
 
 /** KeyDispatch overview (replaces the new-api overview content, same building blocks). */
@@ -54,6 +51,8 @@ export function KdOverview() {
   const d = q.data
   const rate = d && d.pushed + d.failed ? (d.pushed / (d.pushed + d.failed)) * 100 : 0
   const days = d?.days ?? []
+  const siteDisabled = d?.site_disabled ?? []
+  const deleting = d?.deleting ?? []
 
   const siteSeries = d?.site_series ?? []
   const seriesColors = getDashboardChartColors(siteSeries.length)
@@ -102,13 +101,13 @@ export function KdOverview() {
         />
       </div>
 
-      {(d?.site_disabled.length ?? 0) > 0 && (
+      {siteDisabled.length > 0 && (
         <Alert className='border-warning/40 bg-warning/5' data-testid='site-disabled-alert'>
           <Ban className='text-warning' />
-          <AlertTitle>{t('{{count}} channels were auto-disabled by sites (found by scheduled sync)', { count: d!.site_disabled.length })}</AlertTitle>
+          <AlertTitle>{t('{{count}} channels were auto-disabled by sites (found by scheduled sync)', { count: siteDisabled.length })}</AlertTitle>
           <AlertDescription>
             <ul className='mt-1 flex flex-col gap-1'>
-              {d!.site_disabled.map((x) => (
+              {siteDisabled.map((x) => (
                 <li key={`${x.channel_id}-${x.site_id}`} className='text-sm'>
                   <span className='font-medium'>{x.channel_name}</span>
                   {isAdmin && <span className='text-muted-foreground'>{t('({{name}})', { name: x.owner_name })}</span>}
@@ -121,13 +120,13 @@ export function KdOverview() {
           </AlertDescription>
         </Alert>
       )}
-      {(d?.deleting.length ?? 0) > 0 && (
+      {deleting.length > 0 && (
         <Alert variant='destructive'>
           <Trash2 />
-          <AlertTitle>{t('{{count}} channel deletions not completed (kept locally)', { count: d!.deleting.length })}</AlertTitle>
+          <AlertTitle>{t('{{count}} channel deletions not completed (kept locally)', { count: deleting.length })}</AlertTitle>
           <AlertDescription>
             <ul className='mt-1 flex flex-col gap-1'>
-              {d!.deleting.map((x) => (
+              {deleting.map((x) => (
                 <li key={x.channel_id} className='text-sm'><span className='font-medium'>{x.channel_name}</span> · {x.state === 'deleting' ? t('Deleting: {{reason}}', { reason: x.reason }) : t('Partially failed: {{reason}}', { reason: x.reason })}</li>
               ))}
             </ul>

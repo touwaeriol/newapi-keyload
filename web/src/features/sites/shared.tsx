@@ -16,18 +16,14 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 
 import { StatusBadge } from '@/components/status-badge'
-import { CHANNEL_TYPES } from '@/features/channels/constants'
 import { getChannelTypeIcon } from '@/features/channels/lib/channel-utils'
 import type { Site } from '@/features/kd/api'
 import { getLobeIcon } from '@/lib/lobe-icon'
 
-export function typeLabel(type: number, t: TFunction) {
-  return CHANNEL_TYPES[type as keyof typeof CHANNEL_TYPES] ?? t('Unknown ({{type}})', { type })
-}
+import { typeLabel } from './lib'
 
 export function ChannelTypeTag(props: { type: number; size?: number }) {
   const { t } = useTranslation()
@@ -57,5 +53,3 @@ export function SyncBadge(props: { site: Site }) {
   }[props.site.last_sync_status || 'never']
   return <StatusBadge label={m.label} variant={m.variant} copyable={false} />
 }
-
-export const POPULAR_TYPES = [1, 14, 24, 33, 41, 43, 3, 48]

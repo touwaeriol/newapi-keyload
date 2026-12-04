@@ -1,6 +1,13 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["typescript", "unicorn", "oxc", "react", "import", "promise"],
+  "plugins": [
+    "typescript",
+    "unicorn",
+    "oxc",
+    "react",
+    "import",
+    "promise"
+  ],
   "categories": {
     "correctness": "error"
   },
@@ -21,7 +28,10 @@
     "src/routeTree.gen.ts"
   ],
   "rules": {
-    "curly": ["error", "multi-line"],
+    "curly": [
+      "error",
+      "multi-line"
+    ],
     "eqeqeq": [
       "error",
       "always",
@@ -191,13 +201,185 @@
   },
   "overrides": [
     {
-      "files": ["src/routes/**/*.{ts,tsx}"],
+      "files": [
+        "**/*"
+      ],
+      "rules": {
+        "typescript/no-import-type-side-effects": "warn",
+        "no-nested-ternary": "warn",
+        "curly": [
+          "warn",
+          "multi-line"
+        ],
+        "react/no-array-index-key": "warn",
+        "unicorn/prefer-spread": "warn",
+        "unicorn/no-useless-spread": "warn",
+        "unicorn/prefer-string-replace-all": "warn",
+        "unicorn/prefer-optional-catch-binding": "warn",
+        "typescript/no-non-null-assertion": "warn",
+        "unicorn/prefer-at": "warn",
+        "react/only-export-components": [
+          "warn",
+          {
+            "allowConstantExport": true,
+            "allowExportNames": [
+              "getAuthSectionNavItems",
+              "getAuthSectionContent",
+              "getAuthSectionMeta",
+              "getBillingSectionNavItems",
+              "getBillingSectionContent",
+              "getBillingSectionMeta",
+              "getContentSectionNavItems",
+              "getContentSectionContent",
+              "getContentSectionMeta",
+              "getDashboardSectionNavItems",
+              "getModelsSectionNavItems",
+              "getModelsSectionContent",
+              "getModelsSectionMeta",
+              "getOperationsSectionNavItems",
+              "getOperationsSectionContent",
+              "getOperationsSectionMeta",
+              "getSecuritySectionNavItems",
+              "getSecuritySectionContent",
+              "getSecuritySectionMeta",
+              "getSiteSectionNavItems",
+              "getSiteSectionContent",
+              "getSiteSectionMeta",
+              "getUsageLogsSectionNavItems",
+              "isUsageLogsSectionId",
+              "useSuppressSettingsSectionHeader"
+            ]
+          }
+        ],
+        "react/jsx-no-useless-fragment": "warn",
+        "promise/catch-or-return": "warn",
+        "react/exhaustive-deps": "warn",
+        "react/iframe-missing-sandbox": "warn",
+        "import/no-cycle": "warn",
+        "react/no-unstable-nested-components": [
+          "warn",
+          {
+            "allowAsProps": true
+          }
+        ],
+        "react/button-has-type": "warn",
+        "oxc/const-comparisons": "warn"
+      }
+    },
+    {
+      "files": [
+        "src/features/kd/**",
+        "src/features/sites/**",
+        "src/routes/_authenticated/sites/**",
+        "src/components/layout/config/system-settings.config.ts",
+        "src/components/profile-dropdown.tsx",
+        "src/features/auth/sign-in/components/user-auth-form.tsx",
+        "src/features/auth/sign-in/index.tsx",
+        "src/features/channels/components/channel-card.tsx",
+        "src/features/channels/components/channels-columns.tsx",
+        "src/features/channels/components/channels-table.tsx",
+        "src/features/channels/components/data-table-row-actions.tsx",
+        "src/features/channels/components/drawers/channel-mutate-drawer.tsx",
+        "src/features/channels/constants.ts",
+        "src/features/channels/lib/channel-form.ts",
+        "src/features/channels/types.ts",
+        "src/features/dashboard/index.tsx",
+        "src/features/profile/components/profile-header.tsx",
+        "src/features/profile/components/profile-security-card.tsx",
+        "src/features/profile/index.tsx",
+        "src/features/system-settings/auth/section-registry.tsx",
+        "src/features/usage-logs/index.tsx",
+        "src/features/usage-logs/section-registry.tsx",
+        "src/features/users/components/data-table-row-actions.tsx",
+        "src/features/users/components/users-mutate-drawer.tsx",
+        "src/features/users/constants.ts",
+        "src/hooks/use-sidebar-data.ts",
+        "src/lib/roles.ts",
+        "src/routes/(auth)/forgot-password.tsx",
+        "src/routes/(auth)/oauth.tsx",
+        "src/routes/(auth)/otp.tsx",
+        "src/routes/(auth)/register.tsx",
+        "src/routes/(auth)/reset.tsx",
+        "src/routes/(auth)/sign-up.tsx",
+        "src/routes/(auth)/user/reset.tsx",
+        "src/routes/_authenticated/channels/index.tsx",
+        "src/routes/index.tsx",
+        "src/routes/oauth/$provider.tsx"
+      ],
+      "rules": {
+        "typescript/no-import-type-side-effects": "error",
+        "no-nested-ternary": "error",
+        "curly": [
+          "error",
+          "multi-line"
+        ],
+        "react/no-array-index-key": "error",
+        "unicorn/prefer-spread": "error",
+        "unicorn/no-useless-spread": "error",
+        "unicorn/prefer-string-replace-all": "error",
+        "unicorn/prefer-optional-catch-binding": "error",
+        "typescript/no-non-null-assertion": "error",
+        "unicorn/prefer-at": "error",
+        "react/only-export-components": [
+          "error",
+          {
+            "allowConstantExport": true,
+            "allowExportNames": [
+              "getAuthSectionNavItems",
+              "getAuthSectionContent",
+              "getAuthSectionMeta",
+              "getBillingSectionNavItems",
+              "getBillingSectionContent",
+              "getBillingSectionMeta",
+              "getContentSectionNavItems",
+              "getContentSectionContent",
+              "getContentSectionMeta",
+              "getDashboardSectionNavItems",
+              "getModelsSectionNavItems",
+              "getModelsSectionContent",
+              "getModelsSectionMeta",
+              "getOperationsSectionNavItems",
+              "getOperationsSectionContent",
+              "getOperationsSectionMeta",
+              "getSecuritySectionNavItems",
+              "getSecuritySectionContent",
+              "getSecuritySectionMeta",
+              "getSiteSectionNavItems",
+              "getSiteSectionContent",
+              "getSiteSectionMeta",
+              "getUsageLogsSectionNavItems",
+              "isUsageLogsSectionId",
+              "useSuppressSettingsSectionHeader"
+            ]
+          }
+        ],
+        "react/jsx-no-useless-fragment": "error",
+        "promise/catch-or-return": "error",
+        "react/exhaustive-deps": "error",
+        "react/iframe-missing-sandbox": "error",
+        "import/no-cycle": "error",
+        "react/no-unstable-nested-components": [
+          "error",
+          {
+            "allowAsProps": true
+          }
+        ],
+        "react/button-has-type": "error",
+        "oxc/const-comparisons": "error"
+      }
+    },
+    {
+      "files": [
+        "src/routes/**/*.{ts,tsx}"
+      ],
       "rules": {
         "react/only-export-components": "off"
       }
     },
     {
-      "files": ["**/scripts/**/*.{js,mjs,cjs}"],
+      "files": [
+        "**/scripts/**/*.{js,mjs,cjs}"
+      ],
       "rules": {
         "no-console": "off",
         "prefer-node-protocol": "off"

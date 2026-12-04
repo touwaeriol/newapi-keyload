@@ -16,7 +16,8 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
+import type { TFunction } from 'i18next'
 import { AlertCircle, Ban, CheckCircle2, Clock, Loader2, MinusCircle, RefreshCw, Trash2, Undo2 } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -39,10 +40,6 @@ import { cn } from '@/lib/utils'
 import {
   type ChannelKdMeta,
   type MergedField,
-  getAllTemplates,
-  getKdMeta,
-  getSites,
-  kdKeys,
   useIsAdmin,
   PUSH_STATUS_META,
   type PushRecord,
@@ -51,15 +48,26 @@ import {
   SITE_TYPE_CAN_DELETE,
 } from './api'
 import { KdDeleteChannelDialog } from './delete-dialog'
+import { useKdMeta } from './hooks'
 
-export function useKdMeta() {
-  return useQuery({ queryKey: kdKeys.meta, queryFn: getKdMeta, staleTime: 0 })
+/** i18n label of the remote-side flag found by the scheduled sync ('' when the remote channel is just enabled). */
+function remoteFlagLabel(p: PushRecord, t: TFunction): string {
+  if (p.remote_status === 'disabled_by_site') return t('Disabled by site')
+  if (p.remote_status === 'archived') return t('Remotely disabled and archived')
+  return ''
 }
-export function useSites() {
-  return useQuery({ queryKey: kdKeys.sites, queryFn: () => getSites() })
+
+function retryLabel(p: PushRecord, t: TFunction): string {
+  if (p.withdrawn || p.status === 'pushed') return t('Push again')
+  if (p.status === 'pending') return t('Push now')
+  return t('Retry')
 }
-export function useTemplates() {
-  return useQuery({ queryKey: kdKeys.templates, queryFn: getAllTemplates })
+
+/** Labels are i18n keys. */
+const FIELD_SOURCE_META: Record<MergedField['source'], { label: string; variant: 'blue' | 'purple' | 'neutral' }> = {
+  supplier: { label: 'Supplier', variant: 'blue' },
+  template: { label: 'Template', variant: 'purple' },
+  empty: { label: 'Not set', variant: 'neutral' },
 }
 
 const ICONS = { pushed: CheckCircle2, pending: Clock, pushing: Loader2, failed: AlertCircle, skipped: MinusCircle }
@@ -99,7 +107,7 @@ export function PushStatusCell(props: { channelId: number; channelName: string; 
             <span key={p.site_id} title={p.remote_status === 'disabled_by_site' ? p.remote_status_reason : p.reason || t(PUSH_STATUS_META[p.status].label)}>
               <PushBadge
                 status={p.remote_channel_id && p.remote_status === 'disabled_by_site' ? 'failed' : p.status}
-                label={[p.site_name ?? `#${p.site_id}`, !p.remote_channel_id ? '' : p.remote_status === 'disabled_by_site' ? t('Disabled by site') : p.remote_status === 'archived' ? t('Remotely disabled and archived') : '', p.pending_sync ? t('Pending sync') : ''].filter(Boolean).join(' · ')}
+                label={[p.site_name ?? `#${p.site_id}`, p.remote_channel_id ? remoteFlagLabel(p, t) : '', p.pending_sync ? t('Pending sync') : ''].filter(Boolean).join(' · ')}
                 className='cursor-pointer'
               />
             </span>
@@ -215,7 +223,7 @@ export function PushDetailSheet(props: {
                       <span>{t('Remote channel ID: {{id}}', { id: p.remote_channel_id ? `#${p.remote_channel_id}` : '-' })}</span>
                       <span>{t('Last push: {{time}}', { time: p.last_pushed_at ? formatTimestamp(p.last_pushed_at) : '-' })}</span>
                       <span>{t('Last sync: {{time}}', { time: p.last_synced_at ? formatTimestamp(p.last_synced_at) : '-' })}</span>
-                      {p.remote_channel_id != null && <span>{t('Remote status: {{status}}', { status: p.remote_status === 'disabled_by_site' ? t('Disabled by site') : p.remote_status === 'archived' ? t('Remotely disabled and archived') : t('Enable') })}</span>}
+                      {p.remote_channel_id != null && <span>{t('Remote status: {{status}}', { status: remoteFlagLabel(p, t) || t('Enable') })}</span>}
                       {p.remote_channel_id != null && <span>{t('Used quota (pulled back): {{quota}} (${{usd}})', { quota: (p.used_quota ?? 0).toLocaleString(), usd: ((p.used_quota ?? 0) / 500000).toFixed(2) })}</span>}
                     </div>
                     {p.remote_channel_id != null && p.remote_status === 'disabled_by_site' && (
@@ -242,7 +250,7 @@ export function PushDetailSheet(props: {
                         {canRetry && (
                           <Button size='xs' variant='outline' disabled={busy !== null} onClick={() => run(p.site_id)}>
                             <RefreshCw />
-                            {p.withdrawn ? t('Push again') : p.status === 'pushed' ? t('Push again') : p.status === 'pending' ? t('Push now') : t('Retry')}
+                            {retryLabel(p, t)}
                           </Button>
                         )}
                         {isAdmin && !m?.deleting && p.status === 'pushed' && (
@@ -293,7 +301,7 @@ function MergedFields(props: { fields: MergedField[] }) {
               <td className='text-muted-foreground w-20 py-1 pr-2 align-top'>{f.label}</td>
               <td className='py-1 pr-2 font-mono break-all'>{f.value || '-'}</td>
               <td className='w-16 py-1 text-right align-top'>
-                <StatusBadge label={f.source === 'supplier' ? t('Supplier') : f.source === 'template' ? t('Template') : t('Not set')} variant={f.source === 'supplier' ? 'blue' : f.source === 'template' ? 'purple' : 'neutral'} type='badge' size='sm' copyable={false} />
+                <StatusBadge label={t(FIELD_SOURCE_META[f.source].label)} variant={FIELD_SOURCE_META[f.source].variant} type='badge' size='sm' copyable={false} />
               </td>
             </tr>
           ))}

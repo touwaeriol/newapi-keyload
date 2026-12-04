@@ -18,7 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { type ColumnDef } from '@tanstack/react-table'
+import type { ColumnDef } from '@tanstack/react-table'
 import { Edit, Layers, ListFilter, PlugZap, Plus, Power, PowerOff, RefreshCw, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -38,8 +38,14 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { deleteSite, getSites, type Site, syncSite, testSite, updateSite } from '@/features/kd/api'
 import { formatTimestamp } from '@/lib/format'
 
-import { ConnBadge, SyncBadge, typeLabel } from './shared'
+import { typeLabel } from './lib'
+import { ConnBadge, SyncBadge } from './shared'
 import { SiteMutateDrawer } from './site-drawer'
+
+function disabledRowClass(status: number, isMobile: boolean): string | undefined {
+  if (status === 1) return undefined
+  return isMobile ? DISABLED_ROW_MOBILE : DISABLED_ROW_DESKTOP
+}
 
 export function Sites() {
   const { t } = useTranslation()
@@ -199,7 +205,7 @@ export function Sites() {
               searchPlaceholder: t('Filter by name or address…'),
               filters: [{ columnId: 'status', title: t('Status'), options: [{ label: t('Enabled'), value: '1' }, { label: t('Disabled'), value: '2' }], singleSelect: true }],
             }}
-            getRowClassName={(row, { isMobile }) => (row.original.status === 1 ? undefined : isMobile ? DISABLED_ROW_MOBILE : DISABLED_ROW_DESKTOP)}
+            getRowClassName={(row, { isMobile }) => disabledRowClass(row.original.status, isMobile)}
           />
         </SectionPageLayout.Content>
       </SectionPageLayout>

@@ -18,10 +18,10 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { KdPushPreviewSection } from '@/features/kd/push-preview-section'
 import {
-  KdTemplateExtraSection,
   type KdTemplateMode,
   templateToChannelLike,
-} from '@/features/kd/template-mode'
+} from '@/features/kd/lib/template'
+import { KdTemplateExtraSection } from '@/features/kd/template-mode'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {

@@ -55,7 +55,7 @@ export interface BaseUrlRuleIssue {
 export class BaseUrlRuleError extends Error {
   readonly issue: BaseUrlRuleIssue
   constructor(key: string, params?: Record<string, string>) {
-    super(key.replace(/\{\{(\w+)\}\}/g, (_m, k: string) => params?.[k] ?? ''))
+    super(key.replaceAll(/\{\{(\w+)\}\}/g, (_m, k: string) => params?.[k] ?? ''))
     this.name = 'BaseUrlRuleError'
     this.issue = { key, params }
   }
@@ -81,7 +81,7 @@ function tokenize(src: string): Tok[] {
         s += src[j]; j++
       }
       if (j >= src.length) fail('String is missing its closing quote')
-      out.push({ t: 'str', v: s.replace(/\\"/g, '"') })
+      out.push({ t: 'str', v: s.replaceAll('\\"', '"') })
       i = j + 1
       continue
     }

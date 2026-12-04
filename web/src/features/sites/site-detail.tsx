@@ -18,6 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { getRouteApi, Link } from '@tanstack/react-router'
+import type { TFunction } from 'i18next'
 import { CheckCircle2, Edit, FlaskConical, Info, PlugZap, Plus, RefreshCw, Search, Trash2, XCircle } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -45,18 +46,45 @@ import { ChannelMutateDrawer } from '@/features/channels/components/drawers/chan
 import { CHANNEL_TYPE_OPTIONS } from '@/features/channels/constants'
 import { deleteTemplate, getSite, getSyncLogs, SITE_TYPE_CAN_DELETE, saveTemplate, type Site, type SiteTemplate, SYNC_TRIGGERS, syncSite, testSite, updateSite } from '@/features/kd/api'
 import { PushBadge, PushDetailSheet } from '@/features/kd/push-status'
-import { BASE_URL_RULE_EXAMPLES, checkBaseUrlRule, DEFAULT_BASE_URL_RULE, validateBaseUrlRule } from '@/features/kd/base-url-rule'
-import { type KdTemplateMode, templateExtras } from '@/features/kd/template-mode'
+import { BASE_URL_RULE_EXAMPLES, type BaseUrlRuleIssue, checkBaseUrlRule, DEFAULT_BASE_URL_RULE, validateBaseUrlRule } from '@/features/kd/base-url-rule'
+import { type KdTemplateMode, templateExtras } from '@/features/kd/lib/template'
 import { getChannelTypeIcon } from '@/features/channels/lib/channel-utils'
 import { formatTimestamp } from '@/lib/format'
 import { getLobeIcon } from '@/lib/lobe-icon'
 import { cn } from '@/lib/utils'
 
-import { ChannelTypeTag, ConnBadge, POPULAR_TYPES, SyncBadge, typeLabel } from './shared'
+import { POPULAR_TYPES, typeLabel } from './lib'
+import { ChannelTypeTag, ConnBadge, SyncBadge } from './shared'
 import { SiteMutateDrawer } from './site-drawer'
 
 const route = getRouteApi('/_authenticated/sites/$siteId')
 type TabKey = 'templates' | 'types' | 'channels' | 'sync'
+
+function syncScheduleLabel(site: Site, t: TFunction): string {
+  if (site.status !== 1) return t('Site disabled, sync paused')
+  if (!site.sync_interval) return t('Off')
+  return t('Every {{minutes}} minutes · next {{time}}', { minutes: site.sync_interval, time: formatTimestamp(site.next_sync_at).slice(11, 16) })
+}
+
+function syncScheduleShort(site: Site, t: TFunction): string {
+  if (site.status !== 1) return t('paused (site disabled)')
+  if (!site.sync_interval) return t('Off')
+  return t('every {{minutes}} minutes', { minutes: site.sync_interval })
+}
+
+function ruleTestLabel(r: { ok: boolean; error?: BaseUrlRuleIssue }, t: TFunction): string {
+  if (r.error) return t('Rule is invalid')
+  return r.ok ? t('Matches, will push') : t('Does not match, skipped')
+}
+
+/** Hint under a Base URL rule input: syntax error, or what the empty / default rule means. */
+function RuleHint(props: { issue: BaseUrlRuleIssue | null | undefined; empty: boolean; isDefault: boolean }) {
+  const { t } = useTranslation()
+  if (props.issue) return <span className='text-destructive text-xs'>{t(props.issue.key, props.issue.params)}</span>
+  if (props.empty) return <span className='text-muted-foreground text-xs'>{t('Empty means the default rule base_url == null (the API address must be empty)')}</span>
+  if (props.isDefault) return <span className='text-muted-foreground text-xs'>{t('Default: the API address must be empty')}</span>
+  return null
+}
 
 export function SiteDetail() {
   const { t } = useTranslation()
@@ -126,7 +154,7 @@ export function SiteDetail() {
                   <Kv k={t('Connectivity')} v={<ConnBadge site={site} />} />
                   <Kv k={t('Sync status')} v={<span className='flex items-center gap-2'><SyncBadge site={site} /><span className='text-muted-foreground text-xs'>{formatTimestamp(site.last_synced_at)}</span></span>} />
                   <Kv k={t('Site type')} v={<span className='text-xs'>{site.type}{SITE_TYPE_CAN_DELETE[site.type] === false ? t(' · channels can only be disabled and archived, not deleted') : ''}</span>} />
-                  <Kv k={t('Scheduled sync')} v={<span className='text-xs'>{site.status !== 1 ? t('Site disabled, sync paused') : site.sync_interval ? t('Every {{minutes}} minutes · next {{time}}', { minutes: site.sync_interval, time: formatTimestamp(site.next_sync_at).slice(11, 16) }) : t('Off')}</span>} />
+                  <Kv k={t('Scheduled sync')} v={<span className='text-xs'>{syncScheduleLabel(site, t)}</span>} />
                 </CardContent>
               </Card>
               <Tabs value={tab} onValueChange={(v) => navigate({ search: { tab: v as TabKey } })}>
@@ -297,8 +325,8 @@ function TypesTab(props: { site: Site; onSaved: () => void }) {
   const options = useMemo(() => CHANNEL_TYPE_OPTIONS.filter((o) => o.value > 0 && (!q || o.label.toLowerCase().includes(q.toLowerCase()))), [q])
   /** an empty input means the default rule */
   const ruleOf = (ct: number) => (rules[ct] ?? '').trim() || DEFAULT_BASE_URL_RULE
-  const sortedSelected = selected.slice().sort((x, y) => x - y)
-  const serialize = (types: number[], r: (ct: number) => string) => JSON.stringify(types.slice().sort((x, y) => x - y).map((ct) => [ct, r(ct)]))
+  const sortedSelected = [...selected].sort((x, y) => x - y)
+  const serialize = (types: number[], r: (ct: number) => string) => JSON.stringify([...types].sort((x, y) => x - y).map((ct) => [ct, r(ct)]))
   const dirty = serialize(selected, ruleOf) !== serialize(props.site.channel_types, (ct) => props.site.type_rules[ct] ?? DEFAULT_BASE_URL_RULE)
   const errors = Object.fromEntries(sortedSelected.map((ct) => [ct, validateBaseUrlRule(ruleOf(ct))]))
   const hasError = Object.values(errors).some(Boolean)
@@ -362,7 +390,7 @@ function TypesTab(props: { site: Site; onSaved: () => void }) {
                     placeholder={DEFAULT_BASE_URL_RULE}
                     onChange={(e) => setRules({ ...rules, [ct]: e.target.value })}
                   />
-                  {errors[ct] ? <span className='text-destructive text-xs'>{t(errors[ct].key, errors[ct].params)}</span> : !(rules[ct] ?? '').trim() ? <span className='text-muted-foreground text-xs'>{t('Empty means the default rule base_url == null (the API address must be empty)')}</span> : ruleOf(ct) === DEFAULT_BASE_URL_RULE ? <span className='text-muted-foreground text-xs'>{t('Default: the API address must be empty')}</span> : null}
+                  <RuleHint issue={errors[ct]} empty={!(rules[ct] ?? '').trim()} isDefault={ruleOf(ct) === DEFAULT_BASE_URL_RULE} />
                 </div>
                 <div className='flex gap-1'>
                   <Button variant='outline' size='sm' onClick={() => setTesting(ct)}><FlaskConical />{t('Test')}</Button>
@@ -446,7 +474,8 @@ function RuleTestDialog(props: { typeName: string; rule: string; onClose: () => 
   const [rule, setRule] = useState(props.rule)
   const [urls, setUrls] = useState('')
   const err = validateBaseUrlRule(rule)
-  const lines = urls.split('\n')
+  // duplicates collapse into one row so each URL can key its row
+  const lines = [...new Set(urls.split('\n'))]
   return (
     <Dialog open onOpenChange={(v) => !v && props.onClose()}>
       <DialogContent className='sm:max-w-lg'>
@@ -465,13 +494,13 @@ function RuleTestDialog(props: { typeName: string; rule: string; onClose: () => 
             <Textarea className='font-mono text-xs' rows={4} placeholder='https://api.openai.com' value={urls} onChange={(e) => setUrls(e.target.value)} />
           </div>
           <div className='flex flex-col gap-1' data-testid='rule-test-results'>
-            {lines.map((u, i) => {
+            {lines.map((u) => {
               const r = checkBaseUrlRule(rule, u)
               return (
-                <div key={i} className='flex items-center gap-2 text-xs'>
+                <div key={u} className='flex items-center gap-2 text-xs'>
                   {r.ok ? <CheckCircle2 className='text-success size-3.5' /> : <XCircle className='text-destructive size-3.5' />}
                   <span className='font-mono'>{u.trim() || t('(left empty)')}</span>
-                  <span className='text-muted-foreground'>{r.error ? t('Rule is invalid') : r.ok ? t('Matches, will push') : t('Does not match, skipped')}</span>
+                  <span className='text-muted-foreground'>{ruleTestLabel(r, t)}</span>
                 </div>
               )
             })}
@@ -523,7 +552,7 @@ function SyncTab(props: { site: Site }) {
   return (
     <div className='flex flex-col gap-2'>
       <p className='text-muted-foreground text-sm'>
-        {t('A background job (gocron) {{schedule}} pulls channel status and used quota from the site; channels auto-disabled by the site are flagged on the overview page. Change the sync interval in "Edit site", or click "Sync now" at the top right.', { schedule: props.site.status !== 1 ? t('paused (site disabled)') : props.site.sync_interval ? t('every {{minutes}} minutes', { minutes: props.site.sync_interval }) : t('Off') })}
+        {t('A background job (gocron) {{schedule}} pulls channel status and used quota from the site; channels auto-disabled by the site are flagged on the overview page. Change the sync interval in "Edit site", or click "Sync now" at the top right.', { schedule: syncScheduleShort(props.site, t) })}
       </p>
       <StaticDataTable
         data={logs.data?.items ?? []}

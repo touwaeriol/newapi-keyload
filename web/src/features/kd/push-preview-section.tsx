@@ -27,8 +27,31 @@ import { CHANNEL_TYPES } from '@/features/channels/constants'
 import type { ChannelFormValues } from '@/features/channels/lib/channel-form'
 import { cn } from '@/lib/utils'
 
-import { getPushPreview, kdKeys, useIsAdmin } from './api'
-import { PushBadge, useKdMeta } from './push-status'
+import { getPushPreview, kdKeys, type PushPlanItem, useIsAdmin } from './api'
+import { useKdMeta } from './hooks'
+import { PushBadge } from './push-status'
+
+/** Why a site is (not) a push target, and which fields it fills. */
+function PlanItemNote(props: { item: PushPlanItem; isAdmin: boolean; hasModels: boolean }) {
+  const { t } = useTranslation()
+  const it = props.item
+  if (it.withdrawn) {
+    return (
+      <span>
+        {' · '}
+        {props.isAdmin
+          ? t('Withdrawn by an admin, not pushed automatically (you can push it again in the push details)')
+          : t('Withdrawn by an admin, not pushed automatically')}
+      </span>
+    )
+  }
+  if (!it.eligible) return <span className='font-mono break-all'> · {it.reason}</span>
+  if (it.template_name) {
+    return <span className='text-muted-foreground'> · {t('Template "{{name}}" fills the fields you left empty', { name: it.template_name })}</span>
+  }
+  if (props.hasModels) return <span className='text-muted-foreground'> · {t('No template, pushed with this channel\'s fields')}</span>
+  return <span className='text-warning'> · {t('This site has no template for this type; fill in the models below, or the push will fail')}</span>
+}
 
 /**
  * KeyDispatch: read-only preview of the automatic push. The platform pushes a channel to
@@ -76,19 +99,7 @@ export function KdPushPreviewSection(props: { form: UseFormReturn<ChannelFormVal
                 {it.eligible && !it.withdrawn ? <CheckCircle2 className='text-success mt-0.5 size-3.5 shrink-0' /> : <MinusCircle className='mt-0.5 size-3.5 shrink-0' />}
                 <div className='min-w-0 flex-1'>
                   <span className='text-foreground font-medium'>{it.site_name}</span>
-                  {it.withdrawn ? (
-                    <span> · {isAdmin ? t('Withdrawn by an admin, not pushed automatically (you can push it again in the push details)') : t('Withdrawn by an admin, not pushed automatically')}</span>
-                  ) : it.eligible ? (
-                    it.template_name ? (
-                      <span className='text-muted-foreground'> · {t('Template "{{name}}" fills the fields you left empty', { name: it.template_name })}</span>
-                    ) : hasModels ? (
-                      <span className='text-muted-foreground'> · {t('No template, pushed with this channel\'s fields')}</span>
-                    ) : (
-                      <span className='text-warning'> · {t('This site has no template for this type; fill in the models below, or the push will fail')}</span>
-                    )
-                  ) : (
-                    <span className='font-mono break-all'> · {it.reason}</span>
-                  )}
+                  <PlanItemNote item={it} isAdmin={isAdmin} hasModels={hasModels} />
                 </div>
                 {props.isEditing && cur && <PushBadge status={cur.status} />}
               </div>

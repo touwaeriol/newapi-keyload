@@ -39,7 +39,7 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
 import { KdDeleteChannelDialog } from '@/features/kd/delete-dialog'
-import { useKdMeta } from '@/features/kd/push-status'
+import { useKdMeta } from '@/features/kd/hooks'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,

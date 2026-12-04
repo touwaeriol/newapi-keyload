@@ -55,6 +55,8 @@ jobs:
       - name: Typecheck
         run: bun run typecheck
       - name: Lint
-        # Baseline new-api web/ code still has oxlint errors; non-blocking until the frontend task cleans them up.
-        continue-on-error: true
+        # upstream new-api files keep their known findings as warnings (see .oxlintrc.json overrides);
+        # KeyDispatch code and every file we changed are linted at error level
         run: bun run lint
+      - name: Test
+        run: bun run test
