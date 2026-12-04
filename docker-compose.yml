@@ -1,44 +1,56 @@
+# 使用前：cp .env.example .env 并修改其中的密码和密钥（.env 不入库）
 services:
-  db:
+  app:
+    build: .
+    image: keydispatch:latest
+    restart: unless-stopped
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      PORT: "3000"
+      GIN_MODE: ${GIN_MODE:-release}
+      DEBUG: ${DEBUG:-false}
+      SQL_DSN: postgres://${POSTGRES_USER:-keyload}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-keyload}?sslmode=disable
+      REDIS_CONN_STRING: redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}@redis:6379/0
+      SESSION_SECRET: ${SESSION_SECRET:?set SESSION_SECRET in .env}
+      CRYPTO_SECRET: ${CRYPTO_SECRET:?set CRYPTO_SECRET in .env}
+      SYNC_ENABLED: ${SYNC_ENABLED:-true}
+      TZ: ${TZ:-Asia/Shanghai}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  postgres:
     image: postgres:16-alpine
-    container_name: newapi-keyload-db
     restart: unless-stopped
     environment:
-      - POSTGRES_USER=keyload
-      # 密码从同目录 .env 注入（compose 自动加载；.env 已 gitignore，勿提交）
-      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?请在 .env 中设置 POSTGRES_PASSWORD}
-      - POSTGRES_DB=keyload
-      - TZ=Asia/Shanghai
+      POSTGRES_USER: ${POSTGRES_USER:-keyload}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-keyload}
     volumes:
-      - keyload-pgdata:/var/lib/postgresql/data
+      - pg_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U keyload -d keyload"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 5s
       retries: 10
 
-  keyload:
-    build: .
-    image: newapi-keyload:latest
-    container_name: newapi-keyload
+  redis:
+    image: redis:7-alpine
     restart: unless-stopped
-    depends_on:
-      db:
-        condition: service_healthy
-    ports:
-      # 宿主 3010 → 容器 3000
-      - "3010:3000"
-    environment:
-      - NODE_ENV=production
-      - TZ=Asia/Shanghai
-      # 连接同一 compose 网络内的 db 服务，密码同样来自 .env
-      - DATABASE_URL=postgres://keyload:${POSTGRES_PASSWORD:?请在 .env 中设置 POSTGRES_PASSWORD}@db:5432/keyload
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://localhost:3000/ >/dev/null 2>&1 || exit 1"]
-      interval: 30s
+      test: ["CMD-SHELL", "redis-cli -a \"$${REDIS_PASSWORD}\" --no-auth-warning ping | grep PONG"]
+      interval: 5s
       timeout: 5s
-      retries: 3
-      start_period: 20s
+      retries: 10
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}
 
 volumes:
-  keyload-pgdata:
+  pg_data:
+  redis_data:

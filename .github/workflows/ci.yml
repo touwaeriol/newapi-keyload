@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  push:
+    branches: [main, 'thread/**']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend (gofmt / vet / test)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Cache embedded PostgreSQL binaries
+        uses: actions/cache@v4
+        with:
+          path: ~/.embedded-postgres-go
+          key: embedded-postgres-${{ runner.os }}-v16
+      - name: gofmt
+        run: |
+          out="$(gofmt -l $(git ls-files '*.go'))"
+          if [ -n "$out" ]; then echo "gofmt needed:"; echo "$out"; exit 1; fi
+      - name: go vet
+        run: go vet ./...
+      - name: go build
+        run: go build ./...
+      - name: go test
+        run: go test ./...
+
+  frontend:
+    name: Frontend (typecheck / lint / build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.5'
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Build
+        # build first: the TanStack Router plugin regenerates src/routeTree.gen.ts that typecheck relies on
+        run: bun run build
+      - name: Typecheck
+        run: bun run typecheck
+      - name: Lint
+        # Baseline new-api web/ code still has oxlint errors; non-blocking until the frontend task cleans them up.
+        continue-on-error: true
+        run: bun run lint
