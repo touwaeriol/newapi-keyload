@@ -19,39 +19,14 @@ For commercial licensing, please contact support@quantumnous.com
 import type { AuthSettings } from '../types'
 import { createSectionRegistry } from '../utils/section-registry'
 import { BasicAuthSection } from './basic-auth-section'
-import { BotProtectionSection } from './bot-protection-section'
 
-// KeyDispatch: username + password sign-in only — OAuth, Passkey and custom OAuth sections are removed
+// KeyDispatch: username + password sign-in only. Registration, email verification, OAuth,
+// Passkey and bot protection (Turnstile) are not supported, so their sections are removed.
 const AUTH_SECTIONS = [
   {
     id: 'basic-auth',
     titleKey: 'Basic Authentication',
-    build: (settings: AuthSettings) => (
-      <BasicAuthSection
-        defaultValues={{
-          PasswordLoginEnabled: settings.PasswordLoginEnabled,
-          PasswordRegisterEnabled: settings.PasswordRegisterEnabled,
-          EmailVerificationEnabled: settings.EmailVerificationEnabled,
-          RegisterEnabled: settings.RegisterEnabled,
-          EmailDomainRestrictionEnabled: settings.EmailDomainRestrictionEnabled,
-          EmailAliasRestrictionEnabled: settings.EmailAliasRestrictionEnabled,
-          EmailDomainWhitelist: settings.EmailDomainWhitelist,
-        }}
-      />
-    ),
-  },
-  {
-    id: 'bot-protection',
-    titleKey: 'Bot Protection',
-    build: (settings: AuthSettings) => (
-      <BotProtectionSection
-        defaultValues={{
-          TurnstileCheckEnabled: settings.TurnstileCheckEnabled,
-          TurnstileSiteKey: settings.TurnstileSiteKey,
-          TurnstileSecretKey: settings.TurnstileSecretKey,
-        }}
-      />
-    ),
+    build: (_settings: AuthSettings) => <BasicAuthSection />,
   },
 ] as const
 

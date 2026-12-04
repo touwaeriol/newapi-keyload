@@ -54,12 +54,8 @@ func GetNotice(c *gin.Context) {
 	common.ApiSuccess(c, service.GetOption(service.OptionNotice))
 }
 
-// GetAbout handles GET /api/about (public).
-func GetAbout(c *gin.Context) {
-	common.ApiSuccess(c, service.GetOption(service.OptionAbout))
-}
-
-// GetHomePageContent handles GET /api/home_page_content (public).
-func GetHomePageContent(c *gin.Context) {
-	common.ApiSuccess(c, service.GetOption(service.OptionHomePageContent))
+// GetEmptyContent answers GET /api/about and /api/home_page_content (public) with no content: the
+// platform has no about or home page, the leftover frontend pages just render empty.
+func GetEmptyContent(c *gin.Context) {
+	common.ApiSuccess(c, "")
 }

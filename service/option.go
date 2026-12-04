@@ -10,18 +10,13 @@ import (
 	"github.com/touwaeriol/newapi-keyload/model"
 )
 
-// Option keys kept from new-api's system settings. Only the four settings sections the platform
-// shows are backed (站点与品牌、身份验证、安全与限制、运维); any other key is rejected.
+// Option keys kept from new-api's system settings. Only settings the platform actually uses are
+// backed, one group per settings section (站点与品牌、身份验证、安全与限制、运维); any other key is
+// rejected. Every key here has a control in web/src/features/system-settings and takes effect.
 const (
 	OptionSystemName             = "SystemName"
 	OptionLogo                   = "Logo"
-	OptionServerAddress          = "ServerAddress"
-	OptionFooter                 = "Footer"
-	OptionAbout                  = "About"
-	OptionHomePageContent        = "HomePageContent"
 	OptionNotice                 = "Notice"
-	OptionHeaderNavModules       = "HeaderNavModules"
-	OptionSidebarModulesAdmin    = "SidebarModulesAdmin"
 	OptionPasswordLoginEnabled   = "PasswordLoginEnabled"
 	OptionLoginFailLimitCount    = "LoginFailLimitCount"
 	OptionLoginFailLimitMinutes  = "LoginFailLimitWindowMinutes"
@@ -43,22 +38,16 @@ type optionDef struct {
 
 // optionDefs is the whitelist of settings and their defaults.
 var optionDefs = map[string]optionDef{
-	// 站点与品牌
-	OptionSystemName:          {def: common.SystemName},
-	OptionLogo:                {},
-	OptionServerAddress:       {},
-	OptionFooter:              {},
-	OptionAbout:               {},
-	OptionHomePageContent:     {},
-	OptionNotice:              {},
-	OptionHeaderNavModules:    {def: `{"home":false,"console":false,"pricing":{"enabled":false},"rankings":false,"docs":false,"about":false}`},
-	OptionSidebarModulesAdmin: {},
+	// 站点与品牌：控制台顶栏的系统名称和 Logo（/api/status）、顶栏公告（/api/notice）
+	OptionSystemName: {def: common.SystemName},
+	OptionLogo:       {},
+	OptionNotice:     {},
 	// 身份验证：只有用户名 + 密码登录，这一项固定为开启
 	OptionPasswordLoginEnabled: {def: "true", kind: optionBool},
 	// 安全与限制：登录失败限流（同一用户名在窗口内失败达到次数后锁定；同一 IP 的上限是它的 4 倍）
 	OptionLoginFailLimitCount:   {def: "5", kind: optionPositiveInt},
 	OptionLoginFailLimitMinutes: {def: "15", kind: optionPositiveInt},
-	// 运维
+	// 运维：没有 sidebar_state cookie 的用户默认折叠侧边栏（/api/status default_collapse_sidebar）
 	OptionDefaultCollapseSidebar: {def: "false", kind: optionBool},
 }
 

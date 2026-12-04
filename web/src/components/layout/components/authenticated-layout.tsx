@@ -21,6 +21,7 @@ import { SkipToMain } from '@/components/skip-to-main'
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar'
 import { LayoutProvider } from '@/context/layout-provider'
 import { SearchProvider } from '@/context/search-provider'
+import { useStatus } from '@/hooks/use-status'
 import { getCookie } from '@/lib/cookies'
 import { cn } from '@/lib/utils'
 
@@ -32,7 +33,14 @@ type AuthenticatedLayoutProps = {
 }
 
 export function AuthenticatedLayout(props: AuthenticatedLayoutProps) {
-  const defaultOpen = getCookie('sidebar_state') !== 'false'
+  const { status } = useStatus()
+  // The user's own choice (sidebar_state cookie) wins; without one, follow the admin's
+  // DefaultCollapseSidebar setting (status.default_collapse_sidebar).
+  const sidebarCookie = getCookie('sidebar_state')
+  const defaultOpen =
+    sidebarCookie === undefined
+      ? status?.default_collapse_sidebar !== true
+      : sidebarCookie !== 'false'
 
   return (
     <LayoutProvider>
