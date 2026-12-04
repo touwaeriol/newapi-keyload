@@ -99,7 +99,7 @@ docs/              文档（只允许 .md 入库）
 **Base URL 规则 `service/baseurlrule`**
 - `Parse(rule)`（语法错误信息与前端一字不差）→ `rule.Eval(baseURL *string)`；`Check(rule, baseURL)`、`Validate(rule)` 是快捷方法。空规则等于 `base_url == null`。
 - `matches` 用 `dlclark/regexp2` 的 ECMAScript 模式（与前端 JavaScript 正则一致），单次匹配超时 100 ms，超时视为不匹配。
-- 用例表 `testdata/base_url_rule_cases.json` 同时被 Go 测试和 `web/src/features/kd/__tests__/base-url-rule-shared.test.ts` 读取；错误用例里 `error` 是 Go 的中文报错，`error_key` / `error_params` 是前端的 i18n 键和插值。改语法时两边一起改、一起加用例。
+- 用例表 `testdata/base_url_rule_cases.json` 同时被 Go 测试和 `web/src/features/kd/__tests__/base-url-rule.test.ts` 读取；错误用例里 `error_key` / `error_params` 是前端的 i18n 键和插值，`error` 是 Go 的报错，必须等于该键在 `zh.json` 里的译文（前端测试会核对），所以改报错文案时 Go、`zh.json`、用例表三处一起改。改语法时两边一起改、一起加用例。
 
 **模板合并 `service/templatemerge`**
 - `attrs, _ := templatemerge.ParseAttributes(template.Attributes)` → `res, err := templatemerge.Merge(&channel, attrs)`（没有模板传 nil）。
@@ -117,7 +117,7 @@ docs/              文档（只允许 .md 入库）
 - `web/` 来自 new-api `web/`（基线 new-api main `eb99ab1b4`）+ 原型补丁 `keyload-ui-v3-src.patch`；原型假后端（`src/mock`）、演示账号、boot-guard、hash 路由、设计说明页等原型专用代码已删除，全部请求走真实 `/api/*`。语言包、渠道图标（`@lobehub/icons`）、VChart 图表都恢复为 new-api 原实现。
 - 业务代码：`src/features/kd/`（接口与类型 `api.ts`、查询 hooks `hooks.ts`、推送状态 / 预览 / 删除对话框 / 概括 / 推送日志、VChart 图表 `charts.tsx` + 纯函数 spec `lib/chart-spec.ts`、模板模式 `lib/template.ts`）、`src/features/sites/`。
 - 接口字段按后端模型命名：站点 `type`、`auth_type`（`api_key` / `password`）、`credential_user_id`（数字）、`last_synced_at`、`last_sync_status`、`created_time`；模板 `channel_type`；推送记录 `remote_channel_id`、`last_pushed_at`、`used_quota`；推送日志 `operation`（create / update / delete / archive）、`trigger`（auto / manual_retry / admin_withdraw / user_delete）、`owner_id` / `owner_name`、`duration_ms`、`request_summary` / `response_summary`；同步记录 `trigger`（scheduled / manual）、`channel_count`、`disabled_count`、`duration_ms`。界面文案由前端按枚举值映射（`api.ts` 里的 `PUSH_LOG_ACTIONS` 等）。
-- Base URL 规则解析器 `src/features/kd/base-url-rule.ts` 是纯函数：空规则按默认规则 `base_url == null`；语法错误返回 `{ key, params }`（i18n 键 + 插值），界面用 `t(key, params)` 显示。与 Go 后端共用的用例表见 `testdata/base_url_rule_cases.json`（`__tests__/base-url-rule-shared.test.ts`），`__tests__/base-url-rule.test.ts` 是补充示例。
+- Base URL 规则解析器 `src/features/kd/base-url-rule.ts` 是纯函数：空规则按默认规则 `base_url == null`；语法错误返回 `{ key, params }`（i18n 键 + 插值），界面用 `t(key, params)` 显示。与 Go 后端共用的用例表见 `testdata/base_url_rule_cases.json`（`__tests__/base-url-rule.test.ts` 是唯一的规则测试文件）。
 - 账号：只有用户名 + 密码登录（沿用 new-api 新前端的登录流程：`POST /api/user/login` 返回 auth bundle，`/api/user/auth/refresh` 续期，请求带 `Authorization: Bearer`）。注册、2FA、Passkey、OAuth、忘记密码等路由只做跳回 `/sign-in`；个人资料只有基本信息和改密码；系统设置「身份验证」只保留基本认证和机器人防护。
 - i18n：业务文案的键是英文原文，补齐了 `en` 和 `zh`，其他语言由 `bun run i18n:sync` 用英文回退。
 - Lint：`.oxlintrc.json` 的 overrides 把 new-api 上游代码已有的几类问题降为 warn（保持与上游一致、方便同步）；`src/features/kd`、`src/features/sites` 和所有我们改过的文件仍按 error 检查。新增或修改上游文件时，把它加进 overrides 里「我们的文件」列表。CI 的 lint 和前端测试都是阻塞的。

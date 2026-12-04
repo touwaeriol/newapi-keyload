@@ -1,91 +1,54 @@
-/*
-Copyright (C) 2023-2026 QuantumNous
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
 
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU Affero General Public License as
-published by the Free Software Foundation, either version 3 of the
-License, or (at your option) any later version.
-
-This program is distributed in the hope that it will be useful,
-but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-GNU Affero General Public License for more details.
-
-You should have received a copy of the GNU Affero General Public License
-along with this program. If not, see <https://www.gnu.org/licenses/>.
-
-For commercial licensing, please contact support@quantumnous.com
-*/
 import { describe, expect, test } from 'vitest'
 
-import {
-  checkBaseUrlRule,
-  DEFAULT_BASE_URL_RULE,
-  validateBaseUrlRule,
-} from '../base-url-rule'
+import zh from '@/i18n/locales/zh.json'
 
-type MatchCase = { rule: string; url: string | null; ok: boolean }
+import { checkBaseUrlRule, DEFAULT_BASE_URL_RULE, validateBaseUrlRule } from '../base-url-rule'
 
-// Quick examples; the full cross-checked table shared with the Go backend is
-// testdata/base_url_rule_cases.json (see base-url-rule-shared.test.ts).
-const MATCH_CASES: MatchCase[] = [
-  { rule: 'base_url == null', url: null, ok: true },
-  { rule: 'base_url == null', url: '   ', ok: true },
-  { rule: 'base_url == null', url: 'https://api.openai.com', ok: false },
-  { rule: '', url: null, ok: true },
-  { rule: '', url: 'https://api.openai.com', ok: false },
-  { rule: 'base_url == "https://a.example"', url: 'https://a.example/', ok: true },
-  { rule: 'base_url == "https://a.example"', url: ' https://a.example ', ok: true },
-  { rule: 'base_url != "https://a.example"', url: 'https://b.example', ok: true },
-  { rule: 'base_url != "https://a.example"', url: null, ok: true },
-  { rule: 'base_url in ["https://a.example", "https://b.example"]', url: 'https://b.example', ok: true },
-  { rule: 'base_url in ["https://a.example"]', url: null, ok: false },
-  { rule: 'base_url not in ["https://a.example"]', url: 'https://c.example', ok: true },
-  { rule: 'base_url not in ["https://a.example"]', url: null, ok: true },
-  { rule: 'base_url matches "^https://relay\\.[a-z0-9-]+\\.example$"', url: 'https://relay.acme.example', ok: true },
-  { rule: 'base_url matches "^https://"', url: null, ok: false },
-  { rule: 'true', url: 'anything', ok: true },
-  // && binds tighter than ||
-  { rule: 'base_url == null || base_url == "https://a.example" && base_url == "https://b.example"', url: 'https://a.example', ok: false },
-  { rule: 'base_url == null || base_url matches "^https://"', url: 'https://x.example', ok: true },
-]
+type RuleCase = {
+  name: string
+  rule: string
+  error?: string // Go message; must equal the zh translation of the issue
+  error_key?: string // frontend i18n key
+  error_params?: Record<string, string>
+  checks?: { base_url: string | null; ok: boolean }[]
+}
 
-describe('checkBaseUrlRule', () => {
-  test.each(MATCH_CASES)('rule "$rule" with url $url returns ok=$ok', (c) => {
-    const result = checkBaseUrlRule(c.rule, c.url)
+// Shared with the Go backend (service/baseurlrule) so both sides accept, reject, match and word errors identically.
+// oxlint-disable-next-line unicorn/prefer-module -- jsdom gives import.meta.url an http scheme
+const casesPath = path.resolve(__dirname, '../../../../../testdata/base_url_rule_cases.json')
+const table = JSON.parse(readFileSync(casesPath, 'utf8')) as { cases: RuleCase[] }
+const zhMessages = (zh as { translation: Record<string, string> }).translation
 
-    expect(result.error).toBeUndefined()
-    expect(result.ok).toBe(c.ok)
+function renderZh(key: string, params?: Record<string, string>): string {
+  const template = zhMessages[key] ?? key
+  return template.replaceAll(/\{\{(\w+)\}\}/g, (_m, name: string) => params?.[name] ?? '')
+}
+
+describe('base_url rule (shared cases)', () => {
+  test('case table is not empty', () => {
+    expect(table.cases.length).toBeGreaterThan(0)
   })
 
-  test('invalid rule returns ok=false with an i18n issue', () => {
-    const result = checkBaseUrlRule('base_url ==', 'https://a.example')
-
-    expect(result.ok).toBe(false)
-    expect(result.error?.key).toBe('Missing comparison value')
-  })
-})
-
-describe('validateBaseUrlRule', () => {
   test('default rule is valid', () => {
     expect(validateBaseUrlRule(DEFAULT_BASE_URL_RULE)).toBeNull()
   })
 
-  test.each([
-    ['base_url', 'Missing operator after base_url'],
-    ['url == null', 'A condition must start with base_url'],
-    ['base_url == "abc', 'String is missing its closing quote'],
-    ['base_url ~= null', 'Unrecognized character "{{char}}"'],
-    ['base_url matches "("', 'Invalid regular expression: {{pattern}}'],
-    ['base_url == null extra', 'Unexpected content "{{token}}"'],
-  ])('rule %s reports issue key %s', (rule, key) => {
-    expect(validateBaseUrlRule(rule)?.key).toBe(key)
-  })
-
-  test('issue params carry the offending value', () => {
-    expect(validateBaseUrlRule('base_url like "x"')).toEqual({
-      key: 'Unsupported operator "{{op}}"',
-      params: { op: 'like' },
+  for (const tc of table.cases) {
+    test(tc.name, () => {
+      if (tc.error) {
+        const issue = validateBaseUrlRule(tc.rule)
+        expect(issue).toEqual({ key: tc.error_key, params: tc.error_params })
+        expect(checkBaseUrlRule(tc.rule, 'https://a.example')).toEqual({ ok: false, error: issue })
+        expect(renderZh(tc.error_key ?? '', tc.error_params)).toBe(tc.error)
+        return
+      }
+      expect(validateBaseUrlRule(tc.rule)).toBeNull()
+      for (const check of tc.checks ?? []) {
+        expect({ base_url: check.base_url, ok: checkBaseUrlRule(tc.rule, check.base_url).ok }).toEqual(check)
+      }
     })
-  })
+  }
 })

@@ -78,7 +78,8 @@ func normalizeString(s string) *string {
 	return Normalize(&s)
 }
 
-// Parse compiles a rule. Syntax errors carry a readable (Chinese) message identical to the frontend's.
+// Parse compiles a rule. Syntax error messages equal the zh.json translation of the frontend's
+// i18n issue (checked by the shared case table).
 func Parse(rule string) (*Rule, error) {
 	src := strings.TrimSpace(rule)
 	if src == "" {
@@ -215,11 +216,10 @@ func (p *parser) peekIs(kind tokKind, v string) bool {
 func (p *parser) expect(kind tokKind, v string) (*token, error) {
 	t := p.take()
 	if t == nil || t.kind != kind || (v != "" && t.v != v) {
-		want := v
-		if want == "" {
-			want = "带引号的字符串"
+		if v == "" {
+			return nil, errors.New("此处应为带引号的字符串")
 		}
-		return nil, fmt.Errorf("此处应为 %s", want)
+		return nil, fmt.Errorf("此处应为 %s", v)
 	}
 	return t, nil
 }
