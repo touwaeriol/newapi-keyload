@@ -18,6 +18,7 @@ import (
 	"github.com/touwaeriol/newapi-keyload/router"
 	"github.com/touwaeriol/newapi-keyload/service"
 	"github.com/touwaeriol/newapi-keyload/service/authz"
+	"github.com/touwaeriol/newapi-keyload/service/push"
 )
 
 // web/dist always contains .gitkeep, so the binary builds even before the frontend is built.
@@ -56,6 +57,19 @@ func main() {
 	}
 	if err := service.EnsureInitialAdmin(cfg.InitialAdminUsername, cfg.InitialAdminPassword); err != nil {
 		common.FatalLog("failed to create initial admin: " + err.Error())
+	}
+
+	// push engine: worker pool + re-queue records left pending by a restart
+	push.Default.Start()
+	if err := push.Default.Recover(); err != nil {
+		common.SysError("failed to re-queue pending pushes: " + err.Error())
+	}
+	if cfg.SyncEnabled {
+		scheduler, err := push.Default.StartScheduler()
+		if err != nil {
+			common.FatalLog("failed to start sync scheduler: " + err.Error())
+		}
+		defer func() { _ = scheduler.Shutdown() }()
 	}
 
 	gin.SetMode(cfg.GinMode)

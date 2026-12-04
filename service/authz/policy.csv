@@ -7,6 +7,21 @@ g, admin, supplier
 
 # ---- supplier (and admin) ----
 p, supplier, /api/user/self, ^(GET|PUT)$
+p, supplier, /api/channel, ^(GET|POST|PUT)$
+p, supplier, /api/channel/, ^(GET|POST|PUT)$
+p, supplier, /api/channel/search, ^GET$
+p, supplier, /api/channel/kd_meta, ^GET$
+p, supplier, /api/channel/push_preview, ^GET$
+p, supplier, /api/channel/status/batch, ^POST$
+p, supplier, /api/channel/batch, ^POST$
+p, supplier, /api/channel/batch/tag, ^POST$
+p, supplier, /api/channel/:id, ^(GET|DELETE)$
+p, supplier, /api/channel/:id/status, ^POST$
+p, supplier, /api/channel/:id/push, ^POST$
+p, supplier, /api/channel/:id/kd_delete/:step, ^POST$
+p, supplier, /api/push_log/, ^GET$
+p, supplier, /api/kd/overview, ^GET$
+p, supplier, /api/kd/site_names, ^GET$
 
 # ---- admin only ----
 p, admin, /api/user/, ^(GET|POST|PUT)$
@@ -17,3 +32,6 @@ p, admin, /api/user/:id/, ^DELETE$
 p, admin, /api/option/, ^(GET|PUT)$
 p, admin, /api/authz/catalog, ^GET$
 p, admin, /api/group/, ^GET$
+p, admin, /api/channel/:id/push/:siteId, ^DELETE$
+p, admin, /api/site/, ^(GET|POST|PUT)$
+p, admin, /api/site/*, ^(GET|POST|PUT|DELETE)$

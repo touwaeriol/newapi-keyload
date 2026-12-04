@@ -25,8 +25,12 @@ type Site struct {
 	Status           int    `json:"status" gorm:"type:int;default:1"` // constant.StatusEnabled / StatusDisabled
 	SyncInterval     int    `json:"sync_interval"`                    // minutes; 0 disables scheduled sync (default constant.DefaultSiteSyncInterval, set by service)
 	LastSyncedAt     int64  `json:"last_synced_at" gorm:"bigint;default:0"`
-	LastSyncStatus   string `json:"last_sync_status" gorm:"type:varchar(16)"`
-	Remark           string `json:"remark" gorm:"type:varchar(255)"`
+	LastSyncStatus   string `json:"last_sync_status" gorm:"type:varchar(16)"` // synced / partial / failed
+	// result of the last connection test or sync
+	ConnStatus         string `json:"conn_status" gorm:"type:varchar(16)"` // ok / fail / "" (unknown)
+	Latency            int64  `json:"latency"`
+	RemoteChannelCount int    `json:"remote_channel_count"`
+	Remark             string `json:"remark" gorm:"type:varchar(255)"`
 	// Config is type specific extension config (JSON), e.g. mangoglow's security_gateway defaults:
 	// {"security_gateway": {"mode": "random", "timeline": "SHORT", ...}}. See service/siteadapter.
 	Config      string `json:"config" gorm:"type:text"`

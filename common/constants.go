@@ -8,3 +8,8 @@ var Version = "v0.0.0-dev"
 var StartTime = time.Now().Unix()
 
 const SystemName = "KeyDispatch"
+
+// GetTimestamp returns the current unix time in seconds.
+func GetTimestamp() int64 {
+	return time.Now().Unix()
+}
