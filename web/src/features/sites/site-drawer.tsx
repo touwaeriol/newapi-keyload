@@ -20,6 +20,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { KeyRound, Loader2, PlugZap, RefreshCw, Server } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
 import {
@@ -42,13 +43,14 @@ import { Textarea } from '@/components/ui/textarea'
 import { AUTH_TYPES, createSite, type Site, type SiteAuthType, SITE_TYPES, SYNC_INTERVALS, testSite, updateSite } from '@/features/kd/api'
 
 export function SiteMutateDrawer(props: { open: boolean; onOpenChange: (v: boolean) => void; site?: Site | null }) {
+  const { t } = useTranslation()
   const qc = useQueryClient()
   const navigate = useNavigate()
   const editing = Boolean(props.site)
   const [name, setName] = useState('')
   const [siteType, setSiteType] = useState('new-api')
   const [baseUrl, setBaseUrl] = useState('')
-  const [authType, setAuthType] = useState<SiteAuthType>('token')
+  const [authType, setAuthType] = useState<SiteAuthType>('api_key')
   const [credential, setCredential] = useState('')
   const [userId, setUserId] = useState('1')
   const [username, setUsername] = useState('')
@@ -65,7 +67,7 @@ export function SiteMutateDrawer(props: { open: boolean; onOpenChange: (v: boole
     setName(props.site?.name ?? '')
     setSiteType(props.site?.site_type ?? 'new-api')
     setBaseUrl(props.site?.base_url ?? '')
-    setAuthType(props.site?.auth_type ?? 'token')
+    setAuthType(props.site?.auth_type ?? 'api_key')
     setCredential('')
     setUserId(props.site?.credential_user_id ?? '1')
     setUsername(props.site?.login_username ?? '')
@@ -79,12 +81,12 @@ export function SiteMutateDrawer(props: { open: boolean; onOpenChange: (v: boole
   const runTest = async () => {
     setTestState('testing')
     try {
-      if (!editing && (authType === 'token' ? !credential.trim() || !userId.trim() : !username.trim() || !password)) throw new Error(authType === 'token' ? '请先填写 API Key 和用户 ID' : '请先填写账号和密码')
+      if (!editing && (authType === 'api_key' ? !credential.trim() || !userId.trim() : !username.trim() || !password)) throw new Error(authType === 'api_key' ? t('Please fill in the API Key and user ID first') : t('Please fill in the username and password first'))
       const r = await testSite(props.site?.id, { auth_type: authType, base_url: baseUrl })
       setTestState('ok')
-      setTestMsg(authType === 'token'
-        ? `${r.latency}ms · ${siteType} ${r.version} · API Key 有管理员权限（New-Api-User: ${userId}）· 远程现有 ${r.remote_channel_count} 个渠道`
-        : `${r.latency}ms · ${siteType} ${r.version} · 账号登录成功，已获取 session · 远程现有 ${r.remote_channel_count} 个渠道`)
+      setTestMsg(authType === 'api_key'
+        ? t('{{latency}}ms · {{siteType}} {{version}} · API Key has admin permission (New-Api-User: {{userId}}) · {{count}} channels on the remote site', { latency: r.latency, siteType, version: r.version, userId, count: r.remote_channel_count })
+        : t('{{latency}}ms · {{siteType}} {{version}} · Account login succeeded, session obtained · {{count}} channels on the remote site', { latency: r.latency, siteType, version: r.version, count: r.remote_channel_count }))
     } catch (e) {
       setTestState('fail')
       setTestMsg((e as Error).message)
@@ -92,10 +94,10 @@ export function SiteMutateDrawer(props: { open: boolean; onOpenChange: (v: boole
   }
 
   const save = async () => {
-    const missingCred = authType === 'token' ? !credential.trim() || !userId.trim() : !username.trim() || !password
+    const missingCred = authType === 'api_key' ? !credential.trim() || !userId.trim() : !username.trim() || !password
     const switchedAuth = editing && props.site?.auth_type !== authType
     if (!name.trim() || !baseUrl.trim() || ((!editing || switchedAuth) && missingCred)) {
-      toast.error('请填写站点名称、Base URL 和访问凭据')
+      toast.error(t('Please fill in the site name, Base URL and access credentials'))
       return
     }
     setSaving(true)
@@ -103,11 +105,11 @@ export function SiteMutateDrawer(props: { open: boolean; onOpenChange: (v: boole
       const payload = { name, site_type: siteType, base_url: baseUrl, auth_type: authType, credential, credential_user_id: userId, login_username: username, password, sync_interval: Number(syncInterval), status: enabled ? 1 : 2, remark }
       if (editing && props.site) {
         await updateSite({ id: props.site.id, ...payload })
-        toast.success('站点已保存')
+        toast.success(t('Site saved'))
         props.onOpenChange(false)
       } else {
         const s = await createSite(payload)
-        toast.success('站点已创建，下一步：选择可接收的渠道类型')
+        toast.success(t('Site created. Next: choose the accepted channel types'))
         props.onOpenChange(false)
         void navigate({ to: '/sites/$siteId', params: { siteId: String(s.id) }, search: { tab: 'types' } })
       }
@@ -123,32 +125,32 @@ export function SiteMutateDrawer(props: { open: boolean; onOpenChange: (v: boole
     <Sheet open={props.open} onOpenChange={props.onOpenChange}>
       <SheetContent className={sideDrawerContentClassName('sm:max-w-[600px]')}>
         <SheetHeader className={sideDrawerHeaderClassName()}>
-          <SheetTitle>{editing ? '编辑站点' : '新增站点'}</SheetTitle>
-          <SheetDescription>平台使用这里的访问凭据调用远程站点的管理接口，创建 / 更新渠道。</SheetDescription>
+          <SheetTitle>{editing ? t('Edit site') : t('Add site')}</SheetTitle>
+          <SheetDescription>{t("The platform uses these access credentials to call the remote site's admin API to create / update channels.")}</SheetDescription>
         </SheetHeader>
         <div className={sideDrawerFormClassName()}>
           <SideDrawerSection>
-            <SideDrawerSectionHeader title='基本信息' description='名称、站点类型与地址' icon={<Server className='h-4 w-4' />} iconTone='info' />
+            <SideDrawerSectionHeader title={t('Basic information')} description={t('Name, site type and address')} icon={<Server className='h-4 w-4' />} iconTone='info' />
             <div className='grid gap-4 sm:grid-cols-2'>
               <div className='grid gap-2'>
-                <Label>站点名称 *</Label>
-                <Input value={name} onChange={(e) => setName(e.target.value)} placeholder='例如：主站 A' />
+                <Label>{t('Site name *')}</Label>
+                <Input value={name} onChange={(e) => setName(e.target.value)} placeholder={t('e.g. Main site A')} />
               </div>
               <div className='grid gap-2'>
-                <Label>站点类型 *</Label>
-                <Select items={SITE_TYPES.map((t) => ({ value: t.value, label: t.label }))} value={siteType} onValueChange={(v) => setSiteType(String(v))}>
+                <Label>{t('Site type *')}</Label>
+                <Select items={SITE_TYPES.map((o) => ({ value: o.value, label: t(o.label) }))} value={siteType} onValueChange={(v) => setSiteType(String(v))}>
                   <SelectTrigger className='w-full'>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent alignItemWithTrigger={false}>
                     <SelectGroup>
-                      {SITE_TYPES.map((t) => (
-                        <SelectItem key={t.value} value={t.value} disabled={!t.enabled}>{t.label}</SelectItem>
+                      {SITE_TYPES.map((o) => (
+                        <SelectItem key={o.value} value={o.value} disabled={!o.enabled}>{t(o.label)}</SelectItem>
                       ))}
                     </SelectGroup>
                   </SelectContent>
                 </Select>
-                <p className='text-muted-foreground text-xs'>决定使用哪个推送适配器，预留其他平台</p>
+                <p className='text-muted-foreground text-xs'>{t('Decides which push adapter is used; reserved for other platforms')}</p>
               </div>
             </div>
             <div className='grid gap-2'>
@@ -157,75 +159,75 @@ export function SiteMutateDrawer(props: { open: boolean; onOpenChange: (v: boole
             </div>
             <div className={sideDrawerSwitchItemClassName()}>
               <div>
-                <div className='text-sm font-medium'>启用站点</div>
-                <div className='text-muted-foreground text-xs'>停用只暂停向该站点推送和定时同步，已推送的远程渠道保持不变；重新启用后自动补推和同步</div>
+                <div className='text-sm font-medium'>{t('Enable site')}</div>
+                <div className='text-muted-foreground text-xs'>{t('Disabling only pauses pushing and scheduled syncing for this site; remote channels already pushed stay unchanged. Pushing and syncing resume automatically after re-enabling')}</div>
               </div>
               <Switch checked={enabled} onCheckedChange={setEnabled} />
             </div>
           </SideDrawerSection>
           <SideDrawerSection>
-            <SideDrawerSectionHeader title='访问凭据' description='平台用这里的凭据调用远程站点的管理接口。加密存储，界面只显示掩码。' icon={<KeyRound className='h-4 w-4' />} iconTone='success' />
+            <SideDrawerSectionHeader title={t('Access credentials')} description={t("The platform uses these credentials to call the remote site's admin API. Stored encrypted; only masked values are shown.")} icon={<KeyRound className='h-4 w-4' />} iconTone='success' />
             <div className='grid gap-2'>
-              <Label>认证方式 *</Label>
-              <Select items={AUTH_TYPES.map((t) => ({ value: t.value, label: t.label }))} value={authType} onValueChange={(v) => { setAuthType(v as SiteAuthType); setTestState('idle') }}>
+              <Label>{t('Authentication method *')}</Label>
+              <Select items={AUTH_TYPES.map((o) => ({ value: o.value, label: t(o.label) }))} value={authType} onValueChange={(v) => { setAuthType(v as SiteAuthType); setTestState('idle') }}>
                 <SelectTrigger className='w-full'>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent alignItemWithTrigger={false}>
                   <SelectGroup>
-                    {AUTH_TYPES.map((t) => (
-                      <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>
+                    {AUTH_TYPES.map((o) => (
+                      <SelectItem key={o.value} value={o.value}>{t(o.label)}</SelectItem>
                     ))}
                   </SelectGroup>
                 </SelectContent>
               </Select>
-              <p className='text-muted-foreground text-xs'>{AUTH_TYPES.find((t) => t.value === authType)?.desc}</p>
+              <p className='text-muted-foreground text-xs'>{t(AUTH_TYPES.find((o) => o.value === authType)?.desc ?? '')}</p>
             </div>
-            {authType === 'token' ? (
+            {authType === 'api_key' ? (
               <div className='grid gap-4 sm:grid-cols-3'>
                 <div className='grid gap-2 sm:col-span-2'>
-                  <Label>API Key / 访问令牌 {editing && props.site?.auth_type === 'token' ? '' : '*'}</Label>
-                  <Input type='password' className='font-mono' value={credential} onChange={(e) => setCredential(e.target.value)} placeholder={editing && props.site?.auth_type === 'token' ? `已设置：${props.site?.credential_masked}（留空不修改）` : '在 new-api「个人设置 → 系统访问令牌」生成'} />
+                  <Label>{t('API Key / access token')} {editing && props.site?.auth_type === 'api_key' ? '' : '*'}</Label>
+                  <Input type='password' className='font-mono' value={credential} onChange={(e) => setCredential(e.target.value)} placeholder={editing && props.site?.auth_type === 'api_key' ? t('Set: {{masked}} (leave empty to keep)', { masked: props.site?.credential_masked }) : t('Generate it in new-api "Personal settings → System access token"')} />
                 </div>
                 <div className='grid gap-2'>
-                  <Label>用户 ID *</Label>
+                  <Label>{t('User ID *')}</Label>
                   <Input value={userId} onChange={(e) => setUserId(e.target.value)} />
                 </div>
               </div>
             ) : (
               <div className='grid gap-4 sm:grid-cols-2'>
                 <div className='grid gap-2'>
-                  <Label>账号 *</Label>
-                  <Input value={username} onChange={(e) => setUsername(e.target.value)} placeholder='远程站点的管理员账号' autoComplete='off' />
+                  <Label>{t('Username *')}</Label>
+                  <Input value={username} onChange={(e) => setUsername(e.target.value)} placeholder={t('Admin username of the remote site')} autoComplete='off' />
                 </div>
                 <div className='grid gap-2'>
-                  <Label>密码 {editing && props.site?.auth_type === 'password' ? '' : '*'}</Label>
-                  <Input type='password' value={password} onChange={(e) => setPassword(e.target.value)} placeholder={editing && props.site?.auth_type === 'password' ? `已设置：${props.site?.password_masked}（留空不修改）` : '平台登录后保存 session，过期自动重新登录'} autoComplete='new-password' />
+                  <Label>{t('Password')} {editing && props.site?.auth_type === 'password' ? '' : '*'}</Label>
+                  <Input type='password' value={password} onChange={(e) => setPassword(e.target.value)} placeholder={editing && props.site?.auth_type === 'password' ? t('Set: {{masked}} (leave empty to keep)', { masked: props.site?.password_masked }) : t('The platform saves the session after login and signs in again when it expires')} autoComplete='new-password' />
                 </div>
               </div>
             )}
             <div className='flex flex-wrap items-center gap-2'>
               <Button type='button' variant='outline' size='sm' onClick={runTest} disabled={testState === 'testing'}>
                 {testState === 'testing' ? <Loader2 className='animate-spin' /> : <PlugZap />}
-                测试连接
+                {t('Test connection')}
               </Button>
-              {testState === 'ok' && <StatusBadge label='连接成功' variant='success' showDot copyable={false} />}
-              {testState === 'fail' && <StatusBadge label='连接失败' variant='danger' showDot copyable={false} />}
+              {testState === 'ok' && <StatusBadge label={t('Connected')} variant='success' showDot copyable={false} />}
+              {testState === 'fail' && <StatusBadge label={t('Connection failed')} variant='danger' showDot copyable={false} />}
               {(testState === 'ok' || testState === 'fail') && <span className='text-muted-foreground text-xs'>{testMsg}</span>}
             </div>
           </SideDrawerSection>
           <SideDrawerSection>
-            <SideDrawerSectionHeader title='定时同步' description='后台定时任务按这个间隔从站点回拉渠道状态和已用额度（被站点自动禁用的渠道会在概括页提示）。' icon={<RefreshCw className='h-4 w-4' />} iconTone='info' />
+            <SideDrawerSectionHeader title={t('Scheduled sync')} description={t('A background job pulls channel status and used quota from the site at this interval (channels auto-disabled by the site are flagged on the overview page).')} icon={<RefreshCw className='h-4 w-4' />} iconTone='info' />
             <div className='grid gap-2 sm:w-64'>
-              <Label>同步间隔</Label>
-              <Select items={SYNC_INTERVALS.map((t) => ({ value: String(t.value), label: t.label }))} value={syncInterval} onValueChange={(v) => setSyncInterval(String(v))}>
+              <Label>{t('Sync interval')}</Label>
+              <Select items={SYNC_INTERVALS.map((o) => ({ value: String(o.value), label: t(o.label) }))} value={syncInterval} onValueChange={(v) => setSyncInterval(String(v))}>
                 <SelectTrigger className='w-full'>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent alignItemWithTrigger={false}>
                   <SelectGroup>
-                    {SYNC_INTERVALS.map((t) => (
-                      <SelectItem key={t.value} value={String(t.value)}>{t.label}</SelectItem>
+                    {SYNC_INTERVALS.map((o) => (
+                      <SelectItem key={o.value} value={String(o.value)}>{t(o.label)}</SelectItem>
                     ))}
                   </SelectGroup>
                 </SelectContent>
@@ -234,16 +236,16 @@ export function SiteMutateDrawer(props: { open: boolean; onOpenChange: (v: boole
           </SideDrawerSection>
           <SideDrawerSection>
             <div className='grid gap-2'>
-              <Label>备注</Label>
-              <Textarea value={remark} onChange={(e) => setRemark(e.target.value)} placeholder='仅平台内可见' />
+              <Label>{t('Remark')}</Label>
+              <Textarea value={remark} onChange={(e) => setRemark(e.target.value)} placeholder={t('Visible only within the platform')} />
             </div>
           </SideDrawerSection>
         </div>
         <SheetFooter className={sideDrawerFooterClassName()}>
-          <SheetClose render={<Button variant='outline' />}>取消</SheetClose>
+          <SheetClose render={<Button variant='outline' />}>{t('Cancel')}</SheetClose>
           <Button onClick={save} disabled={saving}>
             {saving && <Loader2 className='mr-2 h-4 w-4 animate-spin' />}
-            {editing ? '保存' : '创建并继续配置'}
+            {editing ? t('Save') : t('Create and continue')}
           </Button>
         </SheetFooter>
       </SheetContent>
