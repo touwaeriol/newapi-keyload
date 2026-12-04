@@ -27,7 +27,7 @@ controller/        HTTP handler：解析参数 → 调 service → common.ApiSuc
 router/            路由：api-router.go（/api/*）、web-router.go（SPA 托管）
 middleware/        中间件：Recover、RequestId；鉴权、限流等由账号任务补充
 testutil/          测试设施：StartPostgres（embedded PG）、StartRedis（miniredis）
-web/               前端（new-api web/ + 原型 v3 补丁；src/mock 是假后端，前端任务去掉）
+web/               前端（new-api web/ + 原型 v3 补丁，接真实 /api/*）
 docs/              文档（只允许 .md 入库）
 ```
 
@@ -76,8 +76,13 @@ docs/              文档（只允许 .md 入库）
 - 接口约定见设计说明第 7 节（`/api/site/*`、`/api/channel/kd_meta`、`/api/channel/push_preview`、`/api/channel/:id/push`、`/api/channel/:id/kd_delete/*`、`/api/push_log/`）。
 
 ### 4.4 前端
-- `web/` 来自 new-api `web/`（基线 new-api main `eb99ab1b4`）+ 原型补丁 `keyload-ui-v3-src.patch`。
-- 前端任务：删掉 `src/mock`，接真实接口，恢复原型打包时做的裁剪（语言包、渠道图标、VChart 等）；修复 oxlint 报错后把 CI 的 lint 改为阻塞。
+- `web/` 来自 new-api `web/`（基线 new-api main `eb99ab1b4`）+ 原型补丁 `keyload-ui-v3-src.patch`；原型假后端（`src/mock`）、演示账号、boot-guard、hash 路由、设计说明页等原型专用代码已删除，全部请求走真实 `/api/*`。语言包、渠道图标（`@lobehub/icons`）、VChart 图表都恢复为 new-api 原实现。
+- 业务代码：`src/features/kd/`（接口与类型 `api.ts`、查询 hooks `hooks.ts`、推送状态 / 预览 / 删除对话框 / 概括 / 推送日志、VChart 图表 `charts.tsx` + 纯函数 spec `lib/chart-spec.ts`、模板模式 `lib/template.ts`）、`src/features/sites/`。
+- 接口字段按后端模型命名：站点 `type`、`auth_type`（`api_key` / `password`）、`credential_user_id`（数字）、`last_synced_at`、`last_sync_status`、`created_time`；模板 `channel_type`；推送记录 `remote_channel_id`、`last_pushed_at`、`used_quota`；推送日志 `operation`（create / update / delete / archive）、`trigger`（auto / manual_retry / admin_withdraw / user_delete）、`owner_id` / `owner_name`、`duration_ms`、`request_summary` / `response_summary`；同步记录 `trigger`（scheduled / manual）、`channel_count`、`disabled_count`、`duration_ms`。界面文案由前端按枚举值映射（`api.ts` 里的 `PUSH_LOG_ACTIONS` 等）。
+- Base URL 规则解析器 `src/features/kd/base-url-rule.ts` 是纯函数：空规则按默认规则 `base_url == null`；语法错误返回 `{ key, params }`（i18n 键 + 插值），界面用 `t(key, params)` 显示。用例在 `src/features/kd/__tests__/base-url-rule.test.ts`，后端抽共享用例时可改成读同一份 fixture。
+- 账号：只有用户名 + 密码登录（沿用 new-api 新前端的登录流程：`POST /api/user/login` 返回 auth bundle，`/api/user/auth/refresh` 续期，请求带 `Authorization: Bearer`）。注册、2FA、Passkey、OAuth、忘记密码等路由只做跳回 `/sign-in`；个人资料只有基本信息和改密码；系统设置「身份验证」只保留基本认证和机器人防护。
+- i18n：业务文案的键是英文原文，补齐了 `en` 和 `zh`，其他语言由 `bun run i18n:sync` 用英文回退。
+- Lint：`.oxlintrc.json` 的 overrides 把 new-api 上游代码已有的几类问题降为 warn（保持与上游一致、方便同步）；`src/features/kd`、`src/features/sites` 和所有我们改过的文件仍按 error 检查。新增或修改上游文件时，把它加进 overrides 里「我们的文件」列表。CI 的 lint 和前端测试都是阻塞的。
 - 开发：`cd web && bun run dev`，`/api` 代理到 `VITE_REACT_APP_SERVER_URL`（默认 `http://localhost:3000`）。
 
 ## 5. 构建、测试、部署
@@ -93,4 +98,4 @@ docs/              文档（只允许 .md 入库）
 
 测试写法：需要数据库的包在 `TestMain` 里 `testutil.StartPostgres()` 起一个 PG，测试里 `model.InitDB(dsn)`；需要 Redis 的测试调用 `testutil.StartRedis(t)`。参考 `model/main_test.go`。
 
-CI（`.github/workflows/ci.yml`）：后端 gofmt / go vet / go build / go test；前端 bun install / build / typecheck / lint（lint 暂不阻塞）。
+CI（`.github/workflows/ci.yml`）：后端 gofmt / go vet / go build / go test；前端 bun install / build / typecheck / lint / test（全部阻塞）。
