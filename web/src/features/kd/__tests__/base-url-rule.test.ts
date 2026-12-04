@@ -26,8 +26,8 @@ import {
 
 type MatchCase = { rule: string; url: string | null; ok: boolean }
 
-// Same grammar as the Go implementation; the backend task will move these
-// cases into a shared fixture that both sides run.
+// Quick examples; the full cross-checked table shared with the Go backend is
+// testdata/base_url_rule_cases.json (see base-url-rule-shared.test.ts).
 const MATCH_CASES: MatchCase[] = [
   { rule: 'base_url == null', url: null, ok: true },
   { rule: 'base_url == null', url: '   ', ok: true },

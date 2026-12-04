@@ -30,6 +30,8 @@ For commercial licensing, please contact support@quantumnous.com
  * STRING is double-quoted. An empty / whitespace base_url counts as null.
  * URLs are compared after trimming and dropping a trailing slash.
  * An empty rule means the default rule (`base_url == null`).
+ * The Go backend (service/baseurlrule) implements the same language; both run
+ * testdata/base_url_rule_cases.json at the repository root.
  *
  * Pure functions only (no i18n / DOM): errors are returned as an i18n key plus
  * interpolation params, the UI renders them with t(issue.key, issue.params).
@@ -106,14 +108,15 @@ function parse(src: string): Cond {
     const k = take()
     if (!k || k.t !== t || (v && k.v !== v)) {
       if (v) fail('Expected "{{token}}" here', { token: v })
-      fail(t === 'str' ? 'Expected a quoted string here' : 'Expected {{token}} here', { token: t })
+      if (t === 'str') fail('Expected a quoted string here')
+      fail('Expected {{token}} here', { token: t })
     }
     return k
   }
   const strList = () => {
     expect('punct', '[')
     const list: string[] = [norm(expect('str').v) ?? '']
-    while (peek()?.v === ',') { take(); list.push(norm(expect('str').v) ?? '') }
+    while (peek()?.t === 'punct' && peek()?.v === ',') { take(); list.push(norm(expect('str').v) ?? '') }
     expect('punct', ']')
     return list
   }
@@ -152,11 +155,11 @@ function parse(src: string): Cond {
   }
   const and = (): Cond => {
     const parts = [cond()]
-    while (peek()?.v === '&&') { take(); parts.push(cond()) }
+    while (peek()?.t === 'op' && peek()?.v === '&&') { take(); parts.push(cond()) }
     return (v) => parts.every((f) => f(v))
   }
   const parts = [and()]
-  while (peek()?.v === '||') { take(); parts.push(and()) }
+  while (peek()?.t === 'op' && peek()?.v === '||') { take(); parts.push(and()) }
   if (p < toks.length) fail('Unexpected content "{{token}}"', { token: toks[p].v })
   return (v) => parts.some((f) => f(v))
 }

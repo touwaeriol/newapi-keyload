@@ -23,6 +23,10 @@ constant/          枚举：角色、启停状态、站点类型 / 认证方式�
 model/             GORM 模型与数据访问；main.go 负责连库和 AutoMigrate（新模型加到 AllModels）
 dto/               请求 / 响应结构
 service/           业务逻辑（账号权限、站点适配层、规则解析、模板合并、推送引擎、同步、概括）
+  baseurlrule/     Base URL 规则解析（Parse / Eval / Check / Validate），与前端 base-url-rule.ts 同语法
+  templatemerge/   模板合并（供应商优先，返回合并后的渠道和字段来源）
+  siteadapter/     站点适配层（Adapter 接口 + 按站点类型注册；new-api、mangoglow 两种实现）
+testdata/          前后端共享的测试数据（base_url_rule_cases.json）
 controller/        HTTP handler：解析参数 → 调 service → common.ApiSuccess / ApiError
 router/            路由：api-router.go（/api/*）、web-router.go（SPA 托管）
 middleware/        中间件：Recover、RequestId、UserAuth（登录）、Authorize（Casbin 路由权限）及取当前用户的辅助方法
@@ -47,7 +51,7 @@ docs/              文档（只允许 .md 入库）
 | user_sessions | `UserSession` | 登录会话：sid、user_id、refresh 密钥的 HMAC、签发时的 auth_version、ip / user_agent、过期和撤销时间 |
 | users | `User` | new-api 用户字段子集：username（唯一）、password（bcrypt）、display_name、role（1 供应商 / 10 管理员 / 100 超管，数值同 new-api）、status（1 启用 / 2 禁用）、email、auth_version、软删除。不含 2FA、Passkey、OAuth、访问令牌相关字段 |
 | options | `Option` | 系统设置 KV（key 主键） |
-| sites | `Site` | 推送目标：name、type（`new-api` / `mangoglow`）、base_url、auth_type（`api_key` / `password`）、credential（**AES-256-GCM 加密**，JSON 不输出）、credential_user_id（api_key 方式下发 `New-Api-User`）、login_username（password 方式）、user_id（创建者）、status（1 启用 / 2 停用）、sync_interval（分钟，0 关闭，默认 10 由 service 设）、last_synced_at、last_sync_status、remark |
+| sites | `Site` | 推送目标：name、type（`new-api` / `mangoglow`）、base_url、auth_type（`api_key` / `password`）、credential（**AES-256-GCM 加密**，JSON 不输出）、credential_user_id（api_key 方式下发 `New-Api-User`）、login_username（password 方式）、user_id（创建者）、status（1 启用 / 2 停用）、sync_interval（分钟，0 关闭，默认 10 由 service 设）、last_synced_at、last_sync_status、remark、config（站点类型专属扩展配置 JSON，如 mangoglow 的 `{"security_gateway": {...}}`） |
 | site_channel_types | `SiteChannelType` | 站点可接收的渠道类型：(site_id, channel_type) 唯一，base_url_rule（空 = `base_url == null`） |
 | templates | `Template` | (site_id, channel_type) 唯一；attributes 为 JSON 文本，键同 new-api 渠道字段（group、models、model_mapping、priority、weight、tag、auto_ban、status_code_mapping、param_override、test_model、name_rule …） |
 | channels | `Channel` | 字段对齐 new-api `model.Channel` 主要字段（type、key、models、group、base_url、model_mapping、priority、weight、tag、auto_ban、status_code_mapping、param_override、header_override、setting、settings、channel_info 多 Key 信息 …）+ owner_id、delete_state（0 正常 / 1 删除中 / 2 删除部分失败）、delete_reason。可空指针字段 = 供应商未填，模板可补 |
@@ -79,11 +83,29 @@ docs/              文档（只允许 .md 入库）
   - 运维：`DefaultCollapseSidebar`
   - 公开接口：`/api/status`（品牌字段来自上面的设置，注册 / OAuth / Passkey 等开关固定 false）、`/api/notice`、`/api/about`、`/api/home_page_content`。
 
-### 4.2 站点适配层
-- `service/site/`：按 `Site.Type` 选适配器（`new-api`、`mangoglow`），统一接口：测试连接、创建 / 更新 / 删除（或禁用归档）远程渠道、拉取远程渠道状态和已用额度。
-- 认证：api_key → `Authorization: Bearer <token>` + `New-Api-User: <credential_user_id>`；password → 登录拿 session，缓存在 Redis，过期自动重登。
-- Base URL 规则解析：与前端 `web/src/features/kd/base-url-rule.ts` 同语法（`== null`、`==`、`!=`、`in`、`not in`、`matches`、`&&` 优先于 `||`、`true`；比较前去首尾空格和末尾 `/`）。
-- 模板合并：供应商优先，模板只补 null / 空串字段（0 和 `default` 算已填），产出 merged_fields 及来源。
+### 4.2 站点适配层、规则解析、模板合并（已实现，t2）
+
+**站点适配层 `service/siteadapter`**（推送引擎调用，不含 HTTP 接口）
+- `Adapter` 接口：`TestConnection`、`CreateChannel`（`single` / `batch` / `multi_to_single`，返回远程渠道 ID 列表）、`UpdateChannel`（不改状态；Key 为空表示不改 Key）、`DeleteChannel`（返回 `deleted` 或 `archived`）、`EnableChannel` / `DisableChannel`、`GetChannel` / `ListChannels`（状态和 `used_quota`）、`CanDelete`。
+- 构建：`cfg, _ := siteadapter.FromSite(site)`（解密凭据）→ `siteadapter.New(cfg, siteadapter.Options{})`。新增站点类型：实现 `Adapter`，在 `init()` 里 `siteadapter.Register(type, factory)`。
+- 渠道字段：`siteadapter.PayloadFromChannel(&mergedChannel)` 把（合并后的）本地渠道转成远程请求体。
+- 认证：`api_key` → `Authorization: Bearer <key>` + `New-Api-User: <id>`；`password` → `POST /api/user/login`，兼容旧版（session cookie + `data.id`）和新版（`data.access_token` + `data.user.id`），会话缓存在 Redis（`CRYPTO_SECRET` 加密，键 `keyload:site_session:<siteID>`；未启用 Redis 时用进程内存），过期或 401 时自动重新登录一次；开启 2FA 的账号无法自动登录。
+- 429：按 `Retry-After`（秒数或 HTTP 日期）等待，没有就指数退避 1s / 2s / 4s，最多重试 3 次，单次等待上限 2 分钟（`Options` 可调）。
+- 错误：非 2xx 或 `success:false` 都返回 `*RemoteError{StatusCode, Code, Message}`，`Code` 是站点的错误码（如 `SECURITY_GATEWAY_REQUIRED`）。
+- 推送日志：`rec := siteadapter.NewRecorder(); ctx = siteadapter.WithRecorder(ctx, rec)`，调用后 `rec.Calls()` 拿到每次 HTTP 调用（含重试和重新登录）；`RequestSummary()` / `ResponseSummary()` 已脱敏：`key`、`password`、`token` 等 JSON 字段打码（多 Key 逐行打码），`Authorization`、`Cookie` 打码，站点凭据和会话原文在任何位置出现都会被替换，正文截断到 4 KB。
+- **new-api**：`POST /api/channel/` 不返回新 ID，适配器在创建前记下该类型的最大 ID，创建后按 `id_sort=true&type=` 列出更新的渠道、按名称匹配得到 ID（同名并发创建时可能不准，数量不符时 `CreateResult.Warning` 会说明）；更新走 `PUT /api/channel/`（不带 `status`，new-api 会拒绝）；启停走 `POST /api/channel/:id/status`；删除走 `DELETE /api/channel/:id`。
+- **mangoglow**（依据兼容性报告）：创建时顶层带 `security_gateway`（默认 `mode=random, request_type=distill, request_region=intl, proxy_address="", static=false, timeline=SHORT`，可用站点 `config` 的 `security_gateway` 按键覆盖）和 `request_id`（UUID，429 重试时不变）；202 响应里有 `ids` / `items[].channel_id` 就直接用，否则轮询 `GET /api/channel/security_gateway/batch/:batch_id` 直到 `terminal_count == total`（默认每 2 秒、最长 60 秒）；被拒绝的条目返回错误。创建时的 `status` 会被站点忽略，所以要求禁用时创建后再 `lifecycle disable`。更新：敏感字段（type、key、openai_organization、param_override、header_override、setting、settings、other）走 `PUT /:id/sensitive-config`，其余字段走普通 `PUT /api/channel/`。**注意：兼容性报告里普通 PUT 在真实站点上一直返回 `Invalid parameters`，原因未查明**，此时 `UpdateChannel` 返回错误，可用 `siteadapter.IsInvalidParams(err)` 识别。启停、删除都走 `POST /:id/lifecycle`：删除 = `disable` + `archive`（`DeleteOutcomeArchived`，已归档则不再调用）；启用已归档渠道 = `restore` + `enable`。读回的 key 为空串，很多字段为 null，状态 4 = 已归档。
+
+**Base URL 规则 `service/baseurlrule`**
+- `Parse(rule)`（语法错误信息与前端一字不差）→ `rule.Eval(baseURL *string)`；`Check(rule, baseURL)`、`Validate(rule)` 是快捷方法。空规则等于 `base_url == null`。
+- `matches` 用 `dlclark/regexp2` 的 ECMAScript 模式（与前端 JavaScript 正则一致），单次匹配超时 100 ms，超时视为不匹配。
+- 用例表 `testdata/base_url_rule_cases.json` 同时被 Go 测试和 `web/src/features/kd/__tests__/base-url-rule-shared.test.ts` 读取；错误用例里 `error` 是 Go 的中文报错，`error_key` / `error_params` 是前端的 i18n 键和插值。改语法时两边一起改、一起加用例。
+
+**模板合并 `service/templatemerge`**
+- `attrs, _ := templatemerge.ParseAttributes(template.Attributes)` → `res, err := templatemerge.Merge(&channel, attrs)`（没有模板传 nil）。
+- 合并字段：models、group、model_mapping、priority、weight、tag、test_model、auto_ban、status_code_mapping、param_override、header_override。供应商填了的（含 0、`default`）优先；模板只补 nil / 空串。group 两边都空时推 `default`。
+- `res.Channel` 是合并后的渠道（不修改入参）；`res.Fields` 是每个字段的值和来源（`supplier` / `template` / `empty`），`res.FieldsJSON()` 可直接存 `PushRecord.MergedFields`。两边都没有模型时返回 `ErrNoModels`。
+- 模板里的 `name_rule`（命名规则）目前不参与合并，渠道名称由供应商填写。
 
 ### 4.3 推送引擎、日志、同步、概括
 - 渠道增删改、站点类型 / 规则 / 启停变化 → 重新评估每个 (channel, site) 的 PushRecord，异步执行远程调用，每次调用写 PushLog。
@@ -95,7 +117,7 @@ docs/              文档（只允许 .md 入库）
 - `web/` 来自 new-api `web/`（基线 new-api main `eb99ab1b4`）+ 原型补丁 `keyload-ui-v3-src.patch`；原型假后端（`src/mock`）、演示账号、boot-guard、hash 路由、设计说明页等原型专用代码已删除，全部请求走真实 `/api/*`。语言包、渠道图标（`@lobehub/icons`）、VChart 图表都恢复为 new-api 原实现。
 - 业务代码：`src/features/kd/`（接口与类型 `api.ts`、查询 hooks `hooks.ts`、推送状态 / 预览 / 删除对话框 / 概括 / 推送日志、VChart 图表 `charts.tsx` + 纯函数 spec `lib/chart-spec.ts`、模板模式 `lib/template.ts`）、`src/features/sites/`。
 - 接口字段按后端模型命名：站点 `type`、`auth_type`（`api_key` / `password`）、`credential_user_id`（数字）、`last_synced_at`、`last_sync_status`、`created_time`；模板 `channel_type`；推送记录 `remote_channel_id`、`last_pushed_at`、`used_quota`；推送日志 `operation`（create / update / delete / archive）、`trigger`（auto / manual_retry / admin_withdraw / user_delete）、`owner_id` / `owner_name`、`duration_ms`、`request_summary` / `response_summary`；同步记录 `trigger`（scheduled / manual）、`channel_count`、`disabled_count`、`duration_ms`。界面文案由前端按枚举值映射（`api.ts` 里的 `PUSH_LOG_ACTIONS` 等）。
-- Base URL 规则解析器 `src/features/kd/base-url-rule.ts` 是纯函数：空规则按默认规则 `base_url == null`；语法错误返回 `{ key, params }`（i18n 键 + 插值），界面用 `t(key, params)` 显示。用例在 `src/features/kd/__tests__/base-url-rule.test.ts`，后端抽共享用例时可改成读同一份 fixture。
+- Base URL 规则解析器 `src/features/kd/base-url-rule.ts` 是纯函数：空规则按默认规则 `base_url == null`；语法错误返回 `{ key, params }`（i18n 键 + 插值），界面用 `t(key, params)` 显示。与 Go 后端共用的用例表见 `testdata/base_url_rule_cases.json`（`__tests__/base-url-rule-shared.test.ts`），`__tests__/base-url-rule.test.ts` 是补充示例。
 - 账号：只有用户名 + 密码登录（沿用 new-api 新前端的登录流程：`POST /api/user/login` 返回 auth bundle，`/api/user/auth/refresh` 续期，请求带 `Authorization: Bearer`）。注册、2FA、Passkey、OAuth、忘记密码等路由只做跳回 `/sign-in`；个人资料只有基本信息和改密码；系统设置「身份验证」只保留基本认证和机器人防护。
 - i18n：业务文案的键是英文原文，补齐了 `en` 和 `zh`，其他语言由 `bun run i18n:sync` 用英文回退。
 - Lint：`.oxlintrc.json` 的 overrides 把 new-api 上游代码已有的几类问题降为 warn（保持与上游一致、方便同步）；`src/features/kd`、`src/features/sites` 和所有我们改过的文件仍按 error 检查。新增或修改上游文件时，把它加进 overrides 里「我们的文件」列表。CI 的 lint 和前端测试都是阻塞的。

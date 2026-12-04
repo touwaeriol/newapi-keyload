@@ -36,7 +36,7 @@ jobs:
         run: go test ./...
 
   frontend:
-    name: Frontend (typecheck / lint / build)
+    name: Frontend (build / typecheck / test / lint)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -59,4 +59,5 @@ jobs:
         # KeyDispatch code and every file we changed are linted at error level
         run: bun run lint
       - name: Test
+        # includes __tests__/base-url-rule-shared.test.ts, which shares testdata/base_url_rule_cases.json with the Go tests
         run: bun run test
