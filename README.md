@@ -7,11 +7,11 @@
 ## 快速开始（Docker Compose）
 
 ```bash
-cp .env.example .env   # 修改其中的数据库 / Redis 密码、SESSION_SECRET、CRYPTO_SECRET
+cp .env.example .env   # 修改其中的数据库 / Redis 密码、SESSION_SECRET、CRYPTO_SECRET、INITIAL_ADMIN_PASSWORD
 docker compose up -d --build
 ```
 
-默认监听 `http://localhost:3000`。
+默认监听 `http://localhost:3000`。首次启动时用 `.env` 里的 `INITIAL_ADMIN_USERNAME` / `INITIAL_ADMIN_PASSWORD` 创建第一个管理员（已有管理员时忽略），供应商账号由管理员在「用户管理」里创建，没有自助注册。经 HTTPS 访问时把 `SESSION_COOKIE_SECURE` 设为 `true`。
 
 ## 本地开发
 

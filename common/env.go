@@ -16,6 +16,11 @@ type Config struct {
 	SessionSecret   string // signs login session cookies
 	CryptoSecret    string // key material for encrypting site credentials at rest
 	SyncEnabled     bool   // run the scheduled remote-status sync jobs
+	// SessionCookieSecure marks login cookies Secure (HTTPS only). Turn off only for plain-HTTP local runs.
+	SessionCookieSecure bool
+	// InitialAdminUsername / InitialAdminPassword create the first admin when no admin exists yet.
+	InitialAdminUsername string
+	InitialAdminPassword string
 }
 
 var AppConfig Config
@@ -65,6 +70,10 @@ func LoadConfig() Config {
 		SessionSecret:   GetEnvOrDefault("SESSION_SECRET", ""),
 		CryptoSecret:    GetEnvOrDefault("CRYPTO_SECRET", ""),
 		SyncEnabled:     GetEnvOrDefaultBool("SYNC_ENABLED", true),
+
+		SessionCookieSecure:  GetEnvOrDefaultBool("SESSION_COOKIE_SECURE", false),
+		InitialAdminUsername: GetEnvOrDefault("INITIAL_ADMIN_USERNAME", ""),
+		InitialAdminPassword: os.Getenv("INITIAL_ADMIN_PASSWORD"),
 	}
 	return AppConfig
 }
