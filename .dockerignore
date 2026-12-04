@@ -1,19 +1,12 @@
-node_modules
-.next
 .git
-.gitignore
-data
-.playwright-mcp
-npm-debug.log*
-Dockerfile
-docker-compose.yml
-.dockerignore
-
-# 敏感：不要把 .env 打进任何镜像层（保留 .env.example）
+.github
 .env
 .env.*
 !.env.example
-
-README.md
-*.md
+**/node_modules
+web/dist
+data
 docs
+*.log
+keydispatch
+bin

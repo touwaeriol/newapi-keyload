@@ -1,51 +1,33 @@
-# 供应商 Key 上渠道系统
+# KeyDispatch · 上 key 渠道分发平台
 
-本地/自托管 Next.js 14 全栈应用：**访问密钥登录 + 双角色**，管理员配置用户与其绑定渠道，用户上传 Anthropic Claude API Key，后端**登录 naci 平台（session）**自动创建/追加聚合渠道、发布并重开各站点。
+供应商把渠道（上游 Key）维护到本平台，平台按管理员配置的站点规则自动推送到远程 new-api 类站点，并定时回拉远程渠道状态和已用额度。
 
-> 权威设计见 [`docs/DESIGN.md`](docs/DESIGN.md)。`docs/architecture.md`、`docs/naci-channel-api.md` 为已废弃的历史资料。
+> 正在开发中，本 README 会在联调阶段补全。架构和数据模型见 [docs/architecture.md](docs/architecture.md)。
 
-## 快速开始
+## 快速开始（Docker Compose）
 
 ```bash
-docker compose up -d --build      # app + postgres，无需 .env
-# 访问 http://localhost:3010
+cp .env.example .env   # 修改其中的数据库 / Redis 密码、SESSION_SECRET、CRYPTO_SECRET
+docker compose up -d --build
 ```
 
-**不依赖任何 `.env` 文件**：所有运行配置直接写在 `docker-compose.yml`（DATABASE_URL、库密码仅用于内部网络、不暴露宿主）。
+默认监听 `http://localhost:3000`。
 
-首次启动自动建表并 seed 一个管理员，**密钥随机生成并打印到容器日志**（`docker compose logs keyload | grep seed` → `[seed] 生成默认管理员密钥: …`），用它登录。
+## 本地开发
 
-**naci 账号密码**：登录后进「配置」页填 naci 用户名+密码，保存到数据库（`config` 表）。之后后端用它登录 naci 维护 session。所有敏感值（管理员密钥、naci 账号密码）均在**数据库**里管理，代码与仓库不留明文。
+依赖：Go 1.25+、Bun 1.4+、PostgreSQL、Redis（可选）。
 
-## 两套鉴权
+```bash
+make web          # 构建前端
+make backend      # 构建后端（embed 前端）
+SQL_DSN=postgres://... SESSION_SECRET=... CRYPTO_SECRET=... ./keydispatch
 
-| 层 | 方式 |
-| --- | --- |
-| 浏览器 ↔ 本系统 | 访问密钥 `x-access-key`（每用户一把 `uk-…`） |
-| 本系统 ↔ naci 平台 | naci 账号密码登录 → session cookie（存 DB，失效自动重登） |
-
-## 角色与流程
-
-- **管理员**：配置 naci 账号密码（`/api/admin/config`）；管理用户（增删改、分发访问密钥、代传 key、查看每个用户渠道状态）；每用户绑定一个**唯一渠道名**。
-- **普通用户**：查看「我的渠道」（是否创建、状态、平台 key 数、禁用 key 数、各站点用量）；粘贴 key 上传（首次自动创建聚合渠道并发布三站，之后追加并重开站点）。
-
-## 技术栈
-
-- Next.js 14（App Router，standalone 输出）+ TypeScript + Tailwind
-- PostgreSQL（node-postgres）持久化
-- naci admin-hub 端点 + session 鉴权（见 DESIGN §3）
-- Docker Compose 部署（app + postgres），Caddy 反代 HTTPS
-
-## 目录
-
+make test         # 后端测试（自动启动内嵌 PostgreSQL）
+make lint         # gofmt + go vet + 前端 lint
 ```
-app/            页面 + api/*（me/ping/admin/*/my/* 等）
-components/     KeyGate/AdminPanel/UserPanel/ChannelStatusView/…
-lib/            naci(session+admin-hub) / store(PG) / channelService / auth / supplier / types / client
-docs/DESIGN.md  权威设计
-```
+
+前端开发：`cd web && bun run dev`（`/api` 代理到 `http://localhost:3000`）。
 
 ## 安全
 
-- 仓库不留任何真实密钥/密码/token；`.env` 与 `docs/*.txt` 均 gitignore，且 `.env` 不进镜像层。
-- naci 密码/token 不回传前端明文（仅回「是否已设置」）。
+任何真实密钥（站点凭据、渠道 Key）都不能写进代码、文档或提交；`.env` 已被 gitignore。站点凭据在数据库里加密存储。

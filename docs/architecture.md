@@ -1,124 +1,96 @@
-> ⚠️ **已废弃 / 历史资料**：本文描述的是 v1 方案（session cookie 手动复制 + 定时引擎 `lib/engine.ts`/`lib/taskFactory.ts`/`app/api/tasks/*` + 本地 JSON 存储），这些文件与做法**均已删除**。当前实现是 **PostgreSQL + naci 账号密码登录(session) + admin-hub + 凭据入库**，以 [`DESIGN.md`](DESIGN.md) 为准。本文仅作历史参考，勿据其实现。
+# 架构说明（KeyDispatch · 上 key 渠道分发平台）
 
-# 架构说明（v1，已废弃）
+供应商把渠道（上游 Key）维护到本平台，平台按管理员配置的规则自动推送到远程站点（new-api 类型），并定时回拉远程状态和已用额度。业务规则以设计说明为准：`.project-files/designs/keyload-ui/design-notes.md`（第 3–8 节）。
 
-本文档说明「供应商渠道自动上 Key 系统」的整体架构、数据流、定时引擎工作流程、鉴权模型，以及为何选用平台 admin-hub 接口而非 new-api 兼容端点。
+## 1. 技术栈
 
----
+| 层 | 选型 |
+|---|---|
+| 后端 | Go 1.25 + Gin + GORM v2 |
+| 数据库 | PostgreSQL（唯一支持的数据库，16 测试） |
+| 缓存 | Redis（go-redis v9；远程站点登录 session、锁等） |
+| 权限 | Casbin（账号权限任务接入） |
+| 定时任务 | gocron（定时同步任务接入） |
+| 前端 | `web/`：new-api 同款前端（React 19 + Rsbuild + Base UI + Tailwind + TanStack），生产构建 embed 进二进制 |
+| 测试 | testify；真实 PostgreSQL 用 `fergusstrange/embedded-postgres`，Redis 用 `miniredis` |
 
-## 1. 总览
-
-系统是一个 Next.js 14（App Router）全栈应用，前后端一体运行在本地。前端页面负责配置与展示，`app/api/*` 路由承接请求，`lib/*` 承载核心逻辑，最终通过 `lib/naci.ts` 调用平台 `open.naci-tech.com` 的 admin-hub API 完成渠道的创建、更新、状态检查与站点发布。所有状态本地持久化在 `data/` 下的 JSON 文件。
-
-```
-┌─────────────┐    HTTP     ┌──────────────┐    调用     ┌──────────────┐    HTTPS    ┌─────────────────────┐
-│   前端页面   │ ─────────▶ │  app/api/*   │ ────────▶ │  lib/naci.ts  │ ─────────▶ │  open.naci-tech.com │
-│ (React/App) │            │  (路由处理)   │           │ (平台客户端)  │  session   │   admin-hub API     │
-└─────────────┘            └──────┬───────┘           └──────────────┘   cookie    └─────────────────────┘
-                                  │
-                                  │ 读写
-                            ┌─────▼──────┐
-                            │  lib/store │  ──▶  data/{config,tasks,logs}.json
-                            └────────────┘
-                                  ▲
-                                  │ 周期驱动
-                            ┌─────┴──────┐
-                            │ lib/engine │  (instrumentation.ts 启动的单例定时引擎)
-                            └────────────┘
-```
-
----
-
-## 2. 模块职责
-
-| 模块 | 职责 |
-| --- | --- |
-| `app/api/*` | HTTP 路由：config、meta、ping、logs、channels、tasks 及 `tasks/[id]/{toggle,create-channel,bind,upload,check}` |
-| `lib/supplier.ts` | 供应商固定参数（type=14 等）与站点定义（6/13/21）|
-| `lib/types.ts` | 全局类型定义 |
-| `lib/store.ts` | `data/*.json` 的读写与持久化 |
-| `lib/naci.ts` | 平台 admin-hub API 客户端：构造 `channel_json`、create / update / status-batch |
-| `lib/keys.ts` | key 源解析（文件 / 粘贴文本 → 有序 key 列表），维护取用游标 |
-| `lib/engine.ts` | 定时引擎单例：周期检查、判定、补 key、发布、记日志 |
-| `lib/taskFactory.ts` | 依据供应商参数与用户输入构造任务与渠道载荷 |
-| `instrumentation.ts` | 在 Node 运行时启动定时引擎 |
-
----
-
-## 3. 数据流
-
-1. **前端 → app/api 路由**：用户在页面操作（保存配置、新建任务、创建渠道、立即检查等），触发对 `app/api/*` 的请求。
-2. **app/api → lib**：路由校验入参后调用 `lib` 逻辑。涉及平台的操作交由 `lib/naci.ts`；状态读写交由 `lib/store.ts`。
-3. **lib/naci → 平台 admin-hub**：`lib/naci.ts` 携带 session cookie，调用平台端点：
-   - `GET/POST /api/admin-hub/channels/` —— 查询 / 创建渠道
-   - `PUT /api/admin-hub/channels/{id}` —— 更新渠道（含 append 上 key 与站点发布）
-   - `POST /api/admin-hub/channels/status-batch` —— 批量查询渠道在各站点的状态
-4. **持久化**：任务、配置、日志经 `lib/store.ts` 写入 `data/*.json`。
-
----
-
-## 4. 定时引擎工作流程
-
-`lib/engine.ts` 是一个进程内单例，由 `instrumentation.ts` 在 Node 运行时启动。它按每个已启用任务各自的检查间隔循环执行：
+## 2. 目录结构
 
 ```
-                     ┌──────────────────────────┐
-                     │  按任务间隔到点触发检查    │
-                     └────────────┬─────────────┘
-                                  ▼
-                 POST status-batch  查询渠道在各站点状态
-                                  │
-                     ┌────────────┴─────────────┐
-                     │  是否存在 status=3         │
-                     │  （自动禁用）站点？        │
-                     └───────┬───────────┬───────┘
-                        否   │           │  是
-                             ▼           ▼
-                        记录状态日志   从 key 源按顺序取 N 个新 key
-                                          │
-                                          ▼
-                             PUT /channels/{id}  key_mode=append
-                             （追加 key + 站点分组覆盖，发布到各站点）
-                                          │
-                                          ▼
-                                   推进 key 游标 + 记录补 key 日志
-                                          │
-                                          ▼
-                             key 是否已耗尽？── 是 ─▶ 记录耗尽提示，停止该任务自动补 key
+main.go            入口：读环境变量 → 连库并迁移 → 连 Redis → 注册路由 → 启动 HTTP；embed web/dist
+common/            通用工具：env 配置（Config / LoadConfig）、JSON 包装、日志、统一响应、凭据加解密与掩码、Redis、embed FS
+constant/          枚举：角色、启停状态、站点类型 / 认证方式、推送状态、推送操作 / 触发方式、同步触发方式、删除状态
+model/             GORM 模型与数据访问；main.go 负责连库和 AutoMigrate（新模型加到 AllModels）
+dto/               请求 / 响应结构
+service/           业务逻辑（账号权限、站点适配层、规则解析、模板合并、推送引擎、同步、概括）
+controller/        HTTP handler：解析参数 → 调 service → common.ApiSuccess / ApiError
+router/            路由：api-router.go（/api/*）、web-router.go（SPA 托管）
+middleware/        中间件：Recover、RequestId；鉴权、限流等由账号任务补充
+testutil/          测试设施：StartPostgres（embedded PG）、StartRedis（miniredis）
+web/               前端（new-api web/ + 原型 v3 补丁；src/mock 是假后端，前端任务去掉）
+docs/              文档（只允许 .md 入库）
 ```
 
-要点：
+分层：`router → controller → service → model`，controller 不直接写复杂业务，model 不依赖 service。
 
-- **判定条件**：仅 `status=3`（AUTO_DISABLED，如 "All keys are disabled"）触发补 key；`status=2`（手动禁用）视为人工干预，跳过。
-- **顺序取用**：key 从源按顺序取用并推进游标，避免重复使用；取满 N 个后一次性提交。
-- **非破坏性**：更新使用 `key_mode=append`，只追加不覆盖。
-- **多任务并行**：各任务独立计时与执行，互不阻塞。
-- **可观测**：每次检查、补 key、发布、耗尽都写入 `data/logs.json`。
+### 约定
+- JSON 一律用 `common.Marshal / Unmarshal / UnmarshalJsonStr / DecodeJson`，业务代码不直接调 `encoding/json`。
+- 接口响应统一 `{"success": bool, "message": string, "data": any}`，业务错误也返回 HTTP 200 + `success=false`（与 new-api 前端一致）；未知 `/api/*` 返回 404 JSON。
+- 配置全部来自环境变量（见 `.env.example`）：`SQL_DSN`、`REDIS_CONN_STRING`、`SESSION_SECRET`、`CRYPTO_SECRET`、`PORT`、`GIN_MODE`、`DEBUG`、`SYNC_ENABLED`、`SQL_MAX_IDLE_CONNS` / `SQL_MAX_OPEN_CONNS` / `SQL_MAX_LIFETIME`。`SESSION_SECRET`、`CRYPTO_SECRET`、`SQL_DSN` 必填。
+- 布尔默认值不要用 GORM `default:true`，在 service 里设；会被显式设成 0 的整数字段（如 `sync_interval`）也不要加 `default` 标签。
+- 任何真实密钥不进代码、文档、提交、日志；写推送日志前用 `common.MaskSecret` 脱敏。
 
----
+## 3. 数据模型（`model/`）
 
-## 5. 鉴权模型
+| 表 | 模型 | 说明 |
+|---|---|---|
+| users | `User` | new-api 用户字段子集：username（唯一）、password（bcrypt）、display_name、role（1 供应商 / 10 管理员 / 100 超管，数值同 new-api）、status（1 启用 / 2 禁用）、email、access_token（个人访问令牌）、auth_version、软删除 |
+| options | `Option` | 系统设置 KV（key 主键） |
+| sites | `Site` | 推送目标：name、type（`new-api` / `mangoglow`）、base_url、auth_type（`api_key` / `password`）、credential（**AES-256-GCM 加密**，JSON 不输出）、credential_user_id（api_key 方式下发 `New-Api-User`）、login_username（password 方式）、user_id（创建者）、status（1 启用 / 2 停用）、sync_interval（分钟，0 关闭，默认 10 由 service 设）、last_synced_at、last_sync_status、remark |
+| site_channel_types | `SiteChannelType` | 站点可接收的渠道类型：(site_id, channel_type) 唯一，base_url_rule（空 = `base_url == null`） |
+| templates | `Template` | (site_id, channel_type) 唯一；attributes 为 JSON 文本，键同 new-api 渠道字段（group、models、model_mapping、priority、weight、tag、auto_ban、status_code_mapping、param_override、test_model、name_rule …） |
+| channels | `Channel` | 字段对齐 new-api `model.Channel` 主要字段（type、key、models、group、base_url、model_mapping、priority、weight、tag、auto_ban、status_code_mapping、param_override、header_override、setting、settings、channel_info 多 Key 信息 …）+ owner_id、delete_state（0 正常 / 1 删除中 / 2 删除部分失败）、delete_reason。可空指针字段 = 供应商未填，模板可补 |
+| push_records | `PushRecord` | (channel_id, site_id) 唯一：status（pending / pushing / pushed / failed / skipped）、reason、remote_channel_id、template_id、标记 disabled_by_site / remote_archived / pending_sync / withdrawn、merged_fields（合并后字段快照，含来源 supplier / template）、used_quota、last_pushed_at、last_synced_at |
+| push_logs | `PushLog` | 每次远程调用一条：channel_id、channel_name、site_id、owner_id、operation（create / update / delete / archive）、trigger（auto / manual_retry / admin_withdraw / user_delete）、success、message、request_summary / response_summary（**已脱敏**）、duration_ms、created_at |
+| sync_logs | `SyncLog` | 每次站点同步一条：trigger（scheduled / manual）、success、message、channel_count、disabled_count、used_quota、duration_ms |
 
-系统本地无鉴权（面向单机使用者），对平台的鉴权完全依赖登录后的 **`session` cookie**：
+枚举值都在 `constant/constant.go`。站点凭据：`Site.SetCredential(plain)` 加密写入，`PlainCredential()` 解密，`MaskedCredential()` 给界面显示；密钥由 `CRYPTO_SECRET` 经 SHA-256 派生，上线后不能更换。
 
-- 用户从浏览器手动复制 `open.naci-tech.com` 的 `session` cookie，保存到本系统「设置」（持久化于 `data/config.json`）。
-- `lib/naci.ts` 每次请求平台时携带该 cookie。
-- cookie 失效后所有平台调用会失败，需重新登录复制更新。「测试连接」（`app/api/ping`）用于快速校验 cookie 是否有效。
+## 4. 模块划分（后续任务）
 
----
+### 4.1 账号与权限
+- 登录（用户名 + 密码，session cookie 用 `SESSION_SECRET` 签名）、个人资料、访问令牌；关闭自助注册，账号只能由管理员创建。
+- Casbin：供应商只能访问自己的渠道 / 日志 / 概括；管理员是超集，另可访问用户管理、站点管理、系统设置。
+- 接口沿用 new-api：`/api/user/*`、`/api/option/*`。首次启动创建 root 账号。
 
-## 6. 为何用 admin-hub 而非 new-api 兼容端点
+### 4.2 站点适配层
+- `service/site/`：按 `Site.Type` 选适配器（`new-api`、`mangoglow`），统一接口：测试连接、创建 / 更新 / 删除（或禁用归档）远程渠道、拉取远程渠道状态和已用额度。
+- 认证：api_key → `Authorization: Bearer <token>` + `New-Api-User: <credential_user_id>`；password → 登录拿 session，缓存在 Redis，过期自动重登。
+- Base URL 规则解析：与前端 `web/src/features/kd/base-url-rule.ts` 同语法（`== null`、`==`、`!=`、`in`、`not in`、`matches`、`&&` 优先于 `||`、`true`；比较前去首尾空格和末尾 `/`）。
+- 模板合并：供应商优先，模板只补 null / 空串字段（0 和 `default` 算已填），产出 merged_fields 及来源。
 
-平台同时暴露了 new-api 风格的兼容端点与 admin-hub 端点。本系统**只使用 admin-hub**，原因如下：
+### 4.3 推送引擎、日志、同步、概括
+- 渠道增删改、站点类型 / 规则 / 启停变化 → 重新评估每个 (channel, site) 的 PushRecord，异步执行远程调用，每次调用写 PushLog。
+- 删除渠道：逐站点删除远程渠道，全部成功才删除本地；删除中的渠道冻结。
+- gocron 按站点 sync_interval 回拉状态和已用额度，写 SyncLog；概括接口 `/api/kd/overview`。
+- 接口约定见设计说明第 7 节（`/api/site/*`、`/api/channel/kd_meta`、`/api/channel/push_preview`、`/api/channel/:id/push`、`/api/channel/:id/kd_delete/*`、`/api/push_log/`）。
 
-- **兼容端点的扁平 PUT 会丢字段**：new-api 兼容端点的扁平化 `PUT` 会用请求体整体覆盖渠道记录，**未提交的字段会被清空**，容易破坏渠道已有配置（分组、模型、设置等）。
-- **兼容端点不向站点发布 key**：即便通过兼容端点写入了 key，也**不会触发向各站点的发布**，渠道无法真正恢复。
-- **admin-hub 的 PUT 才是正确路径**：`PUT /api/admin-hub/channels/{id}` 支持 `key_mode=append` **追加** key（保留已有 key 与配置），并携带站点分组覆盖，**将变更发布到所选各站点**，正是自动补 key 场景所需。
+### 4.4 前端
+- `web/` 来自 new-api `web/`（基线 new-api main `eb99ab1b4`）+ 原型补丁 `keyload-ui-v3-src.patch`。
+- 前端任务：删掉 `src/mock`，接真实接口，恢复原型打包时做的裁剪（语言包、渠道图标、VChart 等）；修复 oxlint 报错后把 CI 的 lint 改为阻塞。
+- 开发：`cd web && bun run dev`，`/api` 代理到 `VITE_REACT_APP_SERVER_URL`（默认 `http://localhost:3000`）。
 
-因此，创建、更新（补 key）、状态检查统一走 admin-hub 端点，保证补 key 既不破坏已有配置，又能真正在各站点生效。
+## 5. 构建、测试、部署
 
----
+| 命令 | 作用 |
+|---|---|
+| `make web` | `bun install` + `bun run build`，产物在 `web/dist` |
+| `make backend` / `make build` | 构建 `./keydispatch`（embed `web/dist`；未构建前端时只有占位页） |
+| `make test` | `go test ./...`（embedded PostgreSQL 首次会下载二进制并缓存到 `~/.embedded-postgres-go`） |
+| `make lint` | gofmt + go vet + oxlint |
+| `make compose-check` | `docker compose config` 校验 |
+| `docker compose up -d --build` | app + postgres + redis（先 `cp .env.example .env` 改密码和密钥） |
 
-## 7. 供应商固定参数（约束来源）
+测试写法：需要数据库的包在 `TestMain` 里 `testutil.StartPostgres()` 起一个 PG，测试里 `model.InitDB(dsn)`；需要 Redis 的测试调用 `testutil.StartRedis(t)`。参考 `model/main_test.go`。
 
-平台对该类渠道有严格校验，`lib/supplier.ts` 固定了：`type=14`、`platform_channel_type=anthropic_claude`、`provider_id=3`、`priority=7`、`group=anthropic`、`multi_key_mode=random`、`create_mode=multi_to_single`（聚合渠道）、`key_mode=append`。站点定义：`6` AC 站（anthropic, default）、`13` AGT 站（anthropic）、`21` 61 站（anthropic）。详见 [README](../README.md#供应商固定参数)。
+CI（`.github/workflows/ci.yml`）：后端 gofmt / go vet / go build / go test；前端 bun install / build / typecheck / lint（lint 暂不阻塞）。

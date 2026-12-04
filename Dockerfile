@@ -1,32 +1,26 @@
-# ---- deps ----
-FROM node:20-alpine AS deps
-WORKDIR /app
-COPY package.json package-lock.json ./
-RUN npm ci
+# ---- 前端：bun 构建 web/dist ----
+FROM oven/bun:1.4 AS web
+WORKDIR /build/web
+COPY web/package.json web/bun.lock ./
+RUN bun install --frozen-lockfile
+COPY web/ ./
+RUN bun run build
 
-# ---- builder ----
-FROM node:20-alpine AS builder
-WORKDIR /app
-COPY --from=deps /app/node_modules ./node_modules
+# ---- 后端：把 web/dist embed 进二进制 ----
+FROM golang:1.25-alpine AS builder
+ENV CGO_ENABLED=0 GOTOOLCHAIN=auto
+WORKDIR /build
+COPY go.mod go.sum ./
+RUN go mod download
 COPY . .
-ENV NEXT_TELEMETRY_DISABLED=1
-RUN npm run build
+COPY --from=web /build/web/dist ./web/dist
+ARG VERSION=dev
+RUN go build -trimpath -ldflags "-s -w -X github.com/touwaeriol/newapi-keyload/common.Version=${VERSION}" -o /keydispatch .
 
-# ---- runner ----
-FROM node:20-alpine AS runner
-WORKDIR /app
-ENV NODE_ENV=production
-ENV NEXT_TELEMETRY_DISABLED=1
-ENV PORT=3000
-ENV HOSTNAME=0.0.0.0
-
-RUN addgroup -g 1001 -S nodejs && adduser -S nextjs -u 1001
-
-# standalone 输出 + 静态资源 + public
-COPY --from=builder /app/public ./public
-COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
-COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
-
-USER nextjs
+# ---- 运行 ----
+FROM alpine:3.22
+RUN apk add --no-cache ca-certificates tzdata && adduser -D -u 10001 app
+COPY --from=builder /keydispatch /usr/local/bin/keydispatch
+USER app
 EXPOSE 3000
-CMD ["node", "server.js"]
+ENTRYPOINT ["/usr/local/bin/keydispatch"]
