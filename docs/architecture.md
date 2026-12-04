@@ -32,6 +32,8 @@ router/            路由：api-router.go（/api/*）、web-router.go（SPA 托�
 middleware/        中间件：Recover、RequestId、UserAuth（登录）、Authorize（Casbin 路由权限）及取当前用户的辅助方法
 testutil/          测试设施：StartPostgres（embedded PG）、StartRedis（miniredis）、fakesite（内存假远程站点：new-api / mangoglow）
 tools/fakesite/    假远程站点的可执行程序（go run ./tools/fakesite），本地联调和体验用
+tools/e2eserver/   e2e 用：内嵌 PostgreSQL + 测试密钥启动 ./keydispatch
+e2e/               Playwright 端到端测试（make e2e，不进默认 CI）
 web/               前端（new-api web/ + 原型 v3 补丁，接真实 /api/*）
 docs/              文档（只允许 .md 入库）
 ```
