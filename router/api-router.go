@@ -7,9 +7,7 @@ import (
 )
 
 // SetApiRouter registers /api routes. Routes behind `auth` require login (401) and must be
-// allowed for the user's role in service/authz/policy.csv (403 otherwise). Later tasks add
-// /api/site (sites, templates), /api/channel (channels, push), /api/push_log, /api/kd (overview)
-// to the auth group together with their policy lines.
+// allowed for the user's role in service/authz/policy.csv (403 otherwise).
 func SetApiRouter(engine *gin.Engine) {
 	api := engine.Group("/api")
 	api.GET("/status", controller.GetStatus)
@@ -40,5 +38,43 @@ func SetApiRouter(engine *gin.Engine) {
 		auth.PUT("/option/", controller.UpdateOption)
 
 		auth.GET("/authz/catalog", controller.GetPermissionCatalog)
+
+		// channels (suppliers see / change only their own; new-api contract, with and without trailing slash)
+		for _, path := range []string{"/channel", "/channel/"} {
+			auth.GET(path, controller.GetAllChannels)
+			auth.POST(path, controller.AddChannel)
+			auth.PUT(path, controller.UpdateChannel)
+		}
+		auth.GET("/channel/search", controller.GetAllChannels)
+		auth.GET("/channel/kd_meta", controller.GetChannelsKdMeta)
+		auth.GET("/channel/push_preview", controller.GetPushPreview)
+		auth.POST("/channel/status/batch", controller.BatchUpdateChannelStatus)
+		auth.POST("/channel/batch", controller.DeleteChannelBatch)
+		auth.POST("/channel/batch/tag", controller.BatchSetChannelTag)
+		auth.GET("/channel/:id", controller.GetChannel)
+		auth.DELETE("/channel/:id", controller.DeleteChannel)
+		auth.POST("/channel/:id/status", controller.UpdateChannelStatus)
+		auth.POST("/channel/:id/push", controller.PushChannel)
+		auth.DELETE("/channel/:id/push/:siteId", controller.WithdrawChannelPush) // admin
+		auth.POST("/channel/:id/kd_delete/:step", controller.ChannelDeleteStep)
+
+		auth.GET("/push_log/", controller.GetPushLogs)
+		auth.GET("/kd/overview", controller.GetOverview)
+		auth.GET("/kd/site_names", controller.GetSiteNames)
+
+		// sites and templates (admin)
+		auth.GET("/site/", controller.GetSites)
+		auth.POST("/site/", controller.CreateSite)
+		auth.PUT("/site/", controller.UpdateSite)
+		auth.GET("/site/templates", controller.GetAllTemplates)
+		auth.POST("/site/test", controller.TestSite)
+		auth.GET("/site/:id", controller.GetSite)
+		auth.DELETE("/site/:id", controller.DeleteSite)
+		auth.POST("/site/:id/test", controller.TestSite)
+		auth.POST("/site/:id/sync", controller.SyncSite)
+		auth.GET("/site/:id/sync_logs", controller.GetSyncLogs)
+		auth.POST("/site/:id/template", controller.SaveTemplate)
+		auth.PUT("/site/:id/template", controller.SaveTemplate)
+		auth.DELETE("/site/:id/template/:tid", controller.DeleteTemplate)
 	}
 }

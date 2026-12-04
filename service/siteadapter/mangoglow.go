@@ -275,6 +275,7 @@ func (a *MangoglowAdapter) UpdateChannel(ctx context.Context, remoteID int, ch C
 	if _, err := a.client.do(ctx, http.MethodPut, path, nil, sensitiveConfig(ch), callOptions{}); err != nil {
 		return err
 	}
+	ch = ch.withClearedStrings()
 	plain := mangoglowPlainUpdate{
 		Id: remoteID, Name: ch.Name, BaseURL: ch.BaseURL, Models: ch.Models, Group: ch.Group,
 		ModelMapping: ch.ModelMapping, Priority: ch.Priority, Weight: ch.Weight, Tag: ch.Tag,

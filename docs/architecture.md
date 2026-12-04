@@ -26,11 +26,12 @@ service/           业务逻辑（账号权限、站点适配层、规则解析�
   baseurlrule/     Base URL 规则解析（Parse / Eval / Check / Validate），与前端 base-url-rule.ts 同语法
   templatemerge/   模板合并（供应商优先，返回合并后的渠道和字段来源）
   siteadapter/     站点适配层（Adapter 接口 + 按站点类型注册；new-api、mangoglow 两种实现）
+  push/            推送引擎（工作池 + 状态机）、删除流程、定时同步（gocron）、kd_meta / 站点 / 概括视图
 testdata/          前后端共享的测试数据（base_url_rule_cases.json）
 controller/        HTTP handler：解析参数 → 调 service → common.ApiSuccess / ApiError
 router/            路由：api-router.go（/api/*）、web-router.go（SPA 托管）
 middleware/        中间件：Recover、RequestId、UserAuth（登录）、Authorize（Casbin 路由权限）及取当前用户的辅助方法
-testutil/          测试设施：StartPostgres（embedded PG）、StartRedis（miniredis）
+testutil/          测试设施：StartPostgres（embedded PG）、StartRedis（miniredis）；fakesite/ 是模拟 new-api / mangoglow 管理接口的 httptest 站点
 web/               前端（new-api web/ + 原型 v3 补丁，接真实 /api/*）
 docs/              文档（只允许 .md 入库）
 ```
@@ -107,11 +108,41 @@ docs/              文档（只允许 .md 入库）
 - `res.Channel` 是合并后的渠道（不修改入参）；`res.Fields` 是每个字段的值和来源（`supplier` / `template` / `empty`），`res.FieldsJSON()` 可直接存 `PushRecord.MergedFields`。两边都没有模型时返回 `ErrNoModels`。
 - 模板里的 `name_rule`（命名规则）目前不参与合并，渠道名称由供应商填写。
 
-### 4.3 推送引擎、日志、同步、概括
-- 渠道增删改、站点类型 / 规则 / 启停变化 → 重新评估每个 (channel, site) 的 PushRecord，异步执行远程调用，每次调用写 PushLog。
-- 删除渠道：逐站点删除远程渠道，全部成功才删除本地；删除中的渠道冻结。
-- gocron 按站点 sync_interval 回拉状态和已用额度，写 SyncLog；概括接口 `/api/kd/overview`。
-- 接口约定见设计说明第 7 节（`/api/site/*`、`/api/channel/kd_meta`、`/api/channel/push_preview`、`/api/channel/:id/push`、`/api/channel/:id/kd_delete/*`、`/api/push_log/`）。
+### 4.3 推送引擎、日志、同步、概括（已实现，t18）
+
+**推送引擎 `service/push`**（`push.Default`，main 里 `Start()` + `Recover()`）
+- 执行模型：进程内工作池（4 个 worker）+ 每个 (渠道, 站点) 一把锁，同一对永远串行，不会并发重复创建。每个任务在锁内重新读库（渠道、站点、可接收类型与规则、模板、推送记录）再决定动作，所以任务是幂等的：重复或乱序的任务会收敛到同一状态；远程只在合并后的请求体（含 Key 和期望启停状态）的哈希 `PushRecord.PayloadHash` 变化、或有「待同步」时才调用。**为什么不用 Redis 队列**：平台是单实例部署，所有状态都在 PostgreSQL；重启时 `Recover()` 会把停在「待推送 / 推送中」的记录重新入队，进程内队列已足够，少一个外部依赖。
+- 单个 (渠道, 站点) 的决策（`reconcile`，对应设计说明 §4）：
+  1. 渠道删除中 / 删除部分失败 → 冻结，不动；记录已被管理员撤回 → 只有管理员「重新推送」才处理；
+  2. 站点不再接收该类型 → 有远程渠道就删除（归档型站点为禁用并归档，保留远程 ID），否则删掉记录；
+  3. 站点停用 → 已推送的保持不变，渠道有修改时标「待同步」；其余标「已跳过：站点已停用」；
+  4. base_url 不满足规则 → 有远程渠道就删除 / 归档，状态「已跳过：不符合站点规则：…」；
+  5. 否则按模板合并（`templatemerge`）后推送：没有远程渠道就创建（多 Key 渠道用 multi_to_single），有就更新；远程已归档的先 `EnableChannel`（恢复 + 启用）再更新，沿用原远程 ID；本地启停变化时同步远程启停。两边都没有模型 → 「失败」并写明原因。
+- 触发：渠道创建 / 编辑 / 启停 / 批量标签 → `ChannelSaved`（接收该类型的站点 + 已有记录的站点）；站点启停、可接收类型 / 规则、认证、地址变化 → `SiteChanged`（该站点所有相关渠道）。**模板增删改不自动重推**（设计：已推送的远程渠道不受影响），下次渠道变化或手动重试时生效。失败记录不自动重试。
+- 手动：`POST /api/channel/:id/push {site_id?}` 同步执行重试（不带 site_id 时重试所有未推送成功的）；被撤回的记录只有管理员能重新推送。`DELETE /api/channel/:id/push/:siteId`（管理员）撤回：删除 / 归档远程渠道，记录标「已撤回」，不再参与自动推送。
+- 删除：`kd_delete/start`（冻结渠道，返回有远程渠道的站点）→ 每个站点 `kd_delete/site`（new-api 删除；mangoglow 只能禁用归档，返回失败并说明）→ `kd_delete/finish`（没有远程渠道剩余才删本地，否则「删除部分失败」）。`DELETE /api/channel/:id` 和 `POST /api/channel/batch` 在服务端跑同样的流程，有站点失败就返回错误并保留本地渠道。冻结的渠道拒绝编辑、启停、批量标签、重试、重新推送。
+- 日志：每次远程 HTTP 调用（含重试、重新登录、mangoglow 的查询 / 轮询）写一条 `PushLog`，操作 create / update / delete / archive，触发方式 auto / manual_retry / admin_withdraw / user_delete，请求 / 响应摘要已脱敏。
+- 同步：gocron 每分钟检查一次，站点启用且 `sync_interval > 0` 且距上次同步已满间隔就同步；也可以 `POST /api/site/:id/sync` 手动同步（站点停用时拒绝）。同步分页拉取远程渠道，更新每条记录的远程状态和 `used_quota`（渠道 `used_quota` = 各站点之和）；平台希望启用但远程不是启用（且不是归档）就标「被站点禁用」；远程渠道不存在时记在记录的远程状态说明里；写 `SyncLog`。
+
+**接口**（全部在 `UserAuth + Authorize` 下，策略见 `service/authz/policy.csv`）
+| 接口 | 权限 | 说明 |
+|---|---|---|
+| `GET /api/channel`、`/api/channel/`、`/api/channel/search` | 供应商（只看自己的） | new-api 契约：`p`、`page_size`、`keyword`、`model`、`group`、`status`（enabled / disabled）、`type`、`tag`、`sort_by` / `sort_order`、`id_sort`；管理员可加 `owner_id`；返回 `{items, total, page, page_size, type_counts}`，不返回 key |
+| `GET /api/channel/:id` | 供应商 | 不返回 key |
+| `POST /api/channel` | 供应商 | `{mode: single / batch / multi_to_single, multi_key_mode, batch_add_set_key_prefix_2_name, channel}`，返回 `{ids}`，渠道归当前用户 |
+| `PUT /api/channel/` | 供应商 | 只改请求里出现的字段（`null` 表示清空），key 为空表示不改；多 Key 渠道 `key_mode: append` 追加 |
+| `POST /api/channel/:id/status`、`/api/channel/status/batch` | 供应商 | `{status: 1 / 2}` |
+| `POST /api/channel/batch/tag`、`POST /api/channel/batch`、`DELETE /api/channel/:id` | 供应商 | 批量标签 / 批量删除 / 删除 |
+| `GET /api/channel/kd_meta`、`GET /api/channel/push_preview` | 供应商 | 推送状态（含合并字段及来源、远程状态、待同步、已用额度、删除状态）、推送预览 |
+| `POST /api/channel/:id/push`、`POST /api/channel/:id/kd_delete/{start,site,finish}` | 供应商 | 手动重试、删除流程 |
+| `DELETE /api/channel/:id/push/:siteId` | 管理员 | 撤回 |
+| `GET /api/push_log/` | 供应商（只看自己的） | `p`、`page_size`、`keyword`、`site_id`、`owner_id`（管理员）、`operation`、`trigger`、`result`（success / failed）、`start_timestamp`、`end_timestamp`；另返回 `stats{total, success}` |
+| `GET /api/kd/overview`、`GET /api/kd/site_names` | 供应商（概括只算自己的） | 概括、站点名列表 |
+| `/api/site/*` | 管理员 | `GET/POST/PUT /api/site/`（PUT 只改出现的字段，凭据留空表示不改；`channel_types` + `type_rules` 保存前校验规则语法）、`GET/DELETE /api/site/:id`、`POST /api/site/test`、`POST /api/site/:id/test`、`POST /api/site/:id/sync`、`GET /api/site/:id/sync_logs`、`GET /api/site/templates`、`POST/PUT /api/site/:id/template`、`DELETE /api/site/:id/template/:tid` |
+
+- 站点凭据：`api_key` 方式提交 `credential` + `credential_user_id`，`password` 方式提交 `login_username` + `password`；响应只有 `credential_masked` / `password_masked`。删除站点会同时删除它的可接收类型、模板、推送记录、推送日志和同步记录，远程渠道不动。
+- 模板：前端提交平铺字段（`channel_type`、`group`、`models`、`priority`…），存进 `Template.Attributes`；每个站点每种类型一个，类型必须是站点接收的。
+- 未实现的 new-api 渠道接口（`/api/channel/models`、`/test`、`/tag/*`、`/update_balance`、`/fetch_models`、`/upstream_updates/*` 等）没有路由和策略，访问返回 403 / 404。
 
 ### 4.4 前端
 - `web/` 来自 new-api `web/`（基线 new-api main `eb99ab1b4`）+ 原型补丁 `keyload-ui-v3-src.patch`；原型假后端（`src/mock`）、演示账号、boot-guard、hash 路由、设计说明页等原型专用代码已删除，全部请求走真实 `/api/*`。语言包、渠道图标（`@lobehub/icons`）、VChart 图表都恢复为 new-api 原实现。
