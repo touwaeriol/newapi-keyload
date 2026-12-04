@@ -27,8 +27,11 @@ type Site struct {
 	LastSyncedAt     int64  `json:"last_synced_at" gorm:"bigint;default:0"`
 	LastSyncStatus   string `json:"last_sync_status" gorm:"type:varchar(16)"`
 	Remark           string `json:"remark" gorm:"type:varchar(255)"`
-	CreatedTime      int64  `json:"created_time" gorm:"bigint"`
-	UpdatedTime      int64  `json:"updated_time" gorm:"bigint"`
+	// Config is type specific extension config (JSON), e.g. mangoglow's security_gateway defaults:
+	// {"security_gateway": {"mode": "random", "timeline": "SHORT", ...}}. See service/siteadapter.
+	Config      string `json:"config" gorm:"type:text"`
+	CreatedTime int64  `json:"created_time" gorm:"bigint"`
+	UpdatedTime int64  `json:"updated_time" gorm:"bigint"`
 }
 
 func (s *Site) Enabled() bool {

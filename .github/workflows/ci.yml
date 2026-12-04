@@ -36,7 +36,7 @@ jobs:
         run: go test ./...
 
   frontend:
-    name: Frontend (typecheck / lint / build)
+    name: Frontend (build / typecheck / test / lint)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -54,6 +54,9 @@ jobs:
         run: bun run build
       - name: Typecheck
         run: bun run typecheck
+      - name: Test
+        # includes base-url-rule.test.ts, which shares testdata/base_url_rule_cases.json with the Go tests
+        run: bun run test
       - name: Lint
         # Baseline new-api web/ code still has oxlint errors; non-blocking until the frontend task cleans them up.
         continue-on-error: true
