@@ -18,7 +18,6 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import {
   Activity,
-  BookOpen,
   FileText,
   Radio,
   Server,
@@ -28,7 +27,7 @@ import {
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
-import { type SidebarData } from '@/components/layout/types'
+import type { SidebarData } from '@/components/layout/types'
 
 /**
  * KeyDispatch navigation.
@@ -45,30 +44,25 @@ export function useSidebarData(): SidebarData {
         id: 'general',
         title: t('General'),
         items: [
-          { title: '概括', url: '/dashboard/overview', activeUrls: ['/dashboard'], icon: Activity },
-          { title: '渠道', url: '/channels', icon: Radio },
-          { title: '使用日志', url: '/usage-logs/push', activeUrls: ['/usage-logs'], icon: FileText },
+          { title: t('Summary'), url: '/dashboard/overview', activeUrls: ['/dashboard'], icon: Activity },
+          { title: t('Channels'), url: '/channels', icon: Radio },
+          { title: t('Usage Logs'), url: '/usage-logs/push', activeUrls: ['/usage-logs'], icon: FileText },
         ],
       },
       {
         id: 'personal',
         title: t('Personal'),
-        items: [{ title: '个人资料', url: '/profile', icon: User }],
+        items: [{ title: t('Profile'), url: '/profile', icon: User }],
       },
       {
         id: 'admin',
         title: t('Admin'),
         items: [
-          { title: '用户管理', url: '/users', icon: Users },
-          { title: '站点管理', url: '/sites', activeUrls: ['/sites'], icon: Server },
+          { title: t('User management'), url: '/users', icon: Users },
+          { title: t('Site management'), url: '/sites', activeUrls: ['/sites'], icon: Server },
           // the only new-api admin entry kept
-          { title: '系统设置', url: '/system-settings/site', activeUrls: ['/system-settings'], icon: Settings },
+          { title: t('System Settings'), url: '/system-settings/site', activeUrls: ['/system-settings'], icon: Settings },
         ],
-      },
-      {
-        id: 'prototype',
-        title: '原型',
-        items: [{ title: '设计说明', url: '/design-notes', icon: BookOpen }],
       },
     ],
   }

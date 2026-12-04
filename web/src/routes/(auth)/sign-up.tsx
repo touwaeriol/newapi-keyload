@@ -18,11 +18,8 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { createFileRoute, redirect } from '@tanstack/react-router'
 
-import { SignUp } from '@/features/auth/sign-up'
-
-// KeyDispatch: self-registration is closed — admins create supplier accounts in 用户管理
+// KeyDispatch: self-registration is closed — admins create supplier accounts in user management
 export const Route = createFileRoute('/(auth)/sign-up')({
-  component: SignUp,
   beforeLoad: () => {
     throw redirect({ to: '/sign-in' })
   },

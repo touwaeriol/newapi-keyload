@@ -16,14 +16,13 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { Link, useSearch } from '@tanstack/react-router'
+import { useSearch } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 
 import { useStatus } from '@/hooks/use-status'
 
 import { AuthLayout } from '../auth-layout'
 import { TermsFooter } from '../components/terms-footer'
-import { DemoAccounts } from './components/demo-accounts'
 import { UserAuthForm } from './components/user-auth-form'
 
 export function SignIn() {
@@ -34,28 +33,14 @@ export function SignIn() {
   return (
     <AuthLayout>
       <div className='w-full space-y-8'>
+        {/* KeyDispatch: no self-registration — admins create supplier accounts */}
         <div className='space-y-2'>
           <h2 className='text-center text-2xl font-semibold tracking-tight sm:text-left'>
             {t('Sign in')}
           </h2>
-          {!status?.self_use_mode_enabled &&
-            status?.register_enabled !== false && (
-              <p className='text-muted-foreground text-left text-sm sm:text-base'>
-                {t("Don't have an account?")}{' '}
-                <Link
-                  to='/sign-up'
-                  className='hover:text-primary font-medium underline underline-offset-4'
-                >
-                  {t('Sign up')}
-                </Link>
-                .
-              </p>
-            )}
         </div>
 
         <UserAuthForm redirectTo={redirect} />
-
-        <DemoAccounts redirectTo={redirect} />
 
         <TermsFooter
           variant='sign-in'

@@ -39,7 +39,7 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
 import { KdDeleteChannelDialog } from '@/features/kd/delete-dialog'
-import { useKdMeta } from '@/features/kd/push-status'
+import { useKdMeta } from '@/features/kd/hooks'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -103,7 +103,11 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
 
   const handleEdit = () => {
     if (kdDeleting) {
-      toast.error('渠道正在删除（或删除部分失败），不能编辑；请先在推送详情里「重试删除」')
+      toast.error(
+        t(
+          'This channel is being deleted (or its deletion partly failed) and cannot be edited; use "Retry delete" in the push details first'
+        )
+      )
       return
     }
     setCurrentRow(channel)

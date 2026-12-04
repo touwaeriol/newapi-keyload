@@ -377,8 +377,9 @@ export const FIELD_DESCRIPTIONS = {
   TYPE: 'Provider type (OpenAI, Anthropic, etc.)',
   BASE_URL: 'Custom API base URL. Leave empty to use provider default.',
   KEY: 'API key from the provider',
+  // KeyDispatch: models are optional, the site template fills them in when pushing
   MODELS:
-    'List of models supported by this channel. Use comma to separate multiple models.',
+    'Models supported by this channel, comma separated. Can be left empty: the site template models are used when pushing.',
   GROUP: 'User groups that can access this channel. ',
   MODEL_MAPPING:
     'Map request model names to actual provider model names (JSON format)',

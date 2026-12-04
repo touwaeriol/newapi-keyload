@@ -23,6 +23,7 @@ import { useTranslation } from 'react-i18next'
 import { SectionPageLayout } from '@/components/layout'
 import type { NavGroup } from '@/components/layout/types'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { PushLogsTable } from '@/features/kd/push-logs-table'
 import { CacheStatsDialog } from '@/features/system-settings/general/channel-affinity/cache-stats-dialog'
 import { useSidebarConfig } from '@/hooks/use-sidebar-config'
 
@@ -33,8 +34,6 @@ import {
   useLogsViewScope,
   useUsageLogsContext,
 } from './components/usage-logs-provider'
-import { PushLogsTable } from '@/features/kd/push-logs-table'
-
 import { UsageLogsTable } from './components/usage-logs-table'
 import {
   isUsageLogsSectionId,
@@ -47,7 +46,7 @@ const TASK_LOG_SECTIONS = ['drawing', 'task'] as const
 
 const SECTION_META: Record<UsageLogsSectionId, { titleKey: string }> = {
   push: {
-    titleKey: '推送 / 同步日志',
+    titleKey: 'Push / sync logs',
   },
   common: {
     titleKey: 'Common Logs',
@@ -128,7 +127,7 @@ function UsageLogsContent() {
   return (
     <>
       <SectionPageLayout fixedContent>
-        <SectionPageLayout.Title>使用日志</SectionPageLayout.Title>
+        <SectionPageLayout.Title>{t('Usage Logs')}</SectionPageLayout.Title>
         {canManageScope && (
           <SectionPageLayout.Actions>
             <Tabs value={viewScope} onValueChange={handleViewScopeChange}>
@@ -143,8 +142,8 @@ function UsageLogsContent() {
           <div className='flex h-full min-h-0 flex-col gap-4'>
             <Tabs value={activeCategory} onValueChange={handleSectionChange}>
               <TabsList>
-                <TabsTrigger value='push'>推送 / 同步日志</TabsTrigger>
-                <TabsTrigger value='common'>调用用量</TabsTrigger>
+                <TabsTrigger value='push'>{t('Push / sync logs')}</TabsTrigger>
+                <TabsTrigger value='common'>{t('Call usage')}</TabsTrigger>
               </TabsList>
             </Tabs>
             {showTaskSwitcher && activeCategory !== 'push' && (

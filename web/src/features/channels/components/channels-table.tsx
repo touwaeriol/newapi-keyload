@@ -484,9 +484,9 @@ export function ChannelsTable() {
             ? [
                 {
                   columnId: 'kd_owner',
-                  title: '所属用户',
+                  title: t('Owner'),
                   options: [
-                    { label: '全部用户', value: 'all' },
+                    { label: t('All users'), value: 'all' },
                     ...(kdUsers?.data?.items ?? []).map((u) => ({
                       label: u.display_name || u.username,
                       value: String(u.id),

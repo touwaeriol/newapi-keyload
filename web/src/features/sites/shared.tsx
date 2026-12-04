@@ -16,39 +16,40 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { useTranslation } from 'react-i18next'
+
 import { StatusBadge } from '@/components/status-badge'
-import { CHANNEL_TYPES } from '@/features/channels/constants'
 import { getChannelTypeIcon } from '@/features/channels/lib/channel-utils'
 import type { Site } from '@/features/kd/api'
 import { getLobeIcon } from '@/lib/lobe-icon'
 
-export function typeLabel(type: number) {
-  return CHANNEL_TYPES[type as keyof typeof CHANNEL_TYPES] ?? `未知(${type})`
-}
+import { typeLabel } from './lib'
 
 export function ChannelTypeTag(props: { type: number; size?: number }) {
+  const { t } = useTranslation()
   return (
     <span className='inline-flex items-center gap-1.5'>
       <span className='inline-flex shrink-0'>{getLobeIcon(`${getChannelTypeIcon(props.type)}.Color`, props.size ?? 16)}</span>
-      <span>{typeLabel(props.type)}</span>
+      <span>{typeLabel(props.type, t)}</span>
     </span>
   )
 }
 
 export function ConnBadge(props: { site: Site; testing?: boolean }) {
-  if (props.testing) return <StatusBadge label='测试中…' variant='info' pulse copyable={false} />
-  if (props.site.status !== 1) return <StatusBadge label='已停用' variant='neutral' copyable={false} />
-  if (props.site.conn_status === 'ok') return <StatusBadge label={`在线 · ${props.site.latency}ms`} variant='success' showDot copyable={false} />
-  return <StatusBadge label='连接失败' variant='danger' showDot copyable={false} />
+  const { t } = useTranslation()
+  if (props.testing) return <StatusBadge label={t('Testing…')} variant='info' pulse copyable={false} />
+  if (props.site.status !== 1) return <StatusBadge label={t('Deactivated')} variant='neutral' copyable={false} />
+  if (props.site.conn_status === 'ok') return <StatusBadge label={t('Online · {{latency}}ms', { latency: props.site.latency })} variant='success' showDot copyable={false} />
+  return <StatusBadge label={t('Connection failed')} variant='danger' showDot copyable={false} />
 }
 
 export function SyncBadge(props: { site: Site }) {
+  const { t } = useTranslation()
   const m = {
-    synced: { label: '已同步', variant: 'success' as const },
-    partial: { label: '部分失败', variant: 'warning' as const },
-    failed: { label: '同步失败', variant: 'danger' as const },
-  }[props.site.sync_status]
+    synced: { label: t('Synced'), variant: 'success' as const },
+    partial: { label: t('Partially failed'), variant: 'warning' as const },
+    failed: { label: t('Sync failed'), variant: 'danger' as const },
+    never: { label: t('Not synced yet'), variant: 'neutral' as const },
+  }[props.site.last_sync_status || 'never']
   return <StatusBadge label={m.label} variant={m.variant} copyable={false} />
 }
-
-export const POPULAR_TYPES = [1, 14, 24, 33, 41, 43, 3, 48]

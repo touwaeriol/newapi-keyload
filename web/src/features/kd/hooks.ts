@@ -16,19 +16,16 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-export function resolveOAuthSiteUrl(
-  serverAddress: string,
-  fallback: string
-): string {
-  const normalized = serverAddress.trim().replace(/\/+$/, '')
-  return normalized || fallback
-}
+import { useQuery } from '@tanstack/react-query'
 
-export function buildOAuthCallbackUrl(
-  serverAddress: string,
-  callbackPath: string,
-  fallback: string
-): string {
-  const siteUrl = resolveOAuthSiteUrl(serverAddress, fallback)
-  return `${siteUrl}/oauth/${callbackPath.replace(/^\/+/, '')}`
+import { getAllTemplates, getKdMeta, getSites, kdKeys } from './api'
+
+export function useKdMeta() {
+  return useQuery({ queryKey: kdKeys.meta, queryFn: getKdMeta, staleTime: 0 })
+}
+export function useSites() {
+  return useQuery({ queryKey: kdKeys.sites, queryFn: () => getSites() })
+}
+export function useTemplates() {
+  return useQuery({ queryKey: kdKeys.templates, queryFn: getAllTemplates })
 }

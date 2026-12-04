@@ -320,19 +320,11 @@ async function performRefreshWithBrowserLock(
     if (typeof navigator === 'undefined' || !navigator.locks) {
       return runRefresh(refreshEpoch)
     }
-    try {
-      return await navigator.locks.request(
-        'new-api:auth-refresh',
-        { mode: 'exclusive' },
-        () => runRefresh(refreshEpoch)
-      )
-    } catch (lockError: unknown) {
-      // sandboxed iframes (opaque origin) deny the Locks API: refresh without the cross-tab lock
-      if (lockError instanceof DOMException && lockError.name === 'SecurityError') {
-        return runRefresh(refreshEpoch)
-      }
-      throw lockError
-    }
+    return navigator.locks.request(
+      'new-api:auth-refresh',
+      { mode: 'exclusive' },
+      () => runRefresh(refreshEpoch)
+    )
   } catch (error: unknown) {
     useAuthStore.getState().auth.setBootstrapState('idle')
     return { kind: 'transient_error', error }
