@@ -17,7 +17,7 @@ import (
 type User struct {
 	Id          int            `json:"id"`
 	Username    string         `json:"username" gorm:"type:varchar(64);uniqueIndex"`
-	Password    string         `json:"password,omitempty" gorm:"not null"` // bcrypt hash, never returned to clients
+	Password    string         `json:"-" gorm:"not null"` // bcrypt hash, never serialized; responses use dto.UserView
 	DisplayName string         `json:"display_name" gorm:"type:varchar(64);index"`
 	Role        int            `json:"role" gorm:"type:int;default:1"`
 	Status      int            `json:"status" gorm:"type:int;default:1"`

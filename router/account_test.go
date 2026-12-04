@@ -193,6 +193,21 @@ func TestSupplierCannotUseAdminApis(t *testing.T) {
 	require.Equal(t, http.StatusOK, w.Code)
 	assert.Equal(t, float64(1), resp.Data["total"])
 
+	// No user payload may carry the bcrypt hash.
+	for _, path := range []string{"/api/user/", "/api/user/search?keyword=acm", "/api/user/2", "/api/user/self"} {
+		w, _ = tc.do(http.MethodGet, path, adminToken, nil)
+		require.Equal(t, http.StatusOK, w.Code, path)
+		assert.NotContains(t, w.Body.String(), `"password":`, path)
+		assert.NotContains(t, w.Body.String(), "$2a$", path)
+	}
+	w, _ = tc.do(http.MethodPost, "/api/user/login", "", map[string]string{"username": "acme", "password": "acme-password-1"})
+	assert.NotContains(t, w.Body.String(), `"password":`, "login bundle")
+	w, _ = tc.do(http.MethodPut, "/api/user/", adminToken, map[string]any{"id": 2, "remark": "x", "password": "acme-password-2"})
+	assert.NotContains(t, w.Body.String(), `"password":`, "update response")
+	_, resp = tc.do(http.MethodPut, "/api/user/", adminToken, map[string]any{"id": 2, "password": "acme-password-1"})
+	require.True(t, resp.Success, resp.Message)
+	supplierToken, _ = tc.login("acme", "acme-password-1")
+
 	// Disabling a user ends its sessions immediately.
 	_, resp = tc.do(http.MethodPost, "/api/user/manage", adminToken, map[string]any{"id": 2, "action": "disable"})
 	require.True(t, resp.Success, resp.Message)
