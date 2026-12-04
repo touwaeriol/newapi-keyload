@@ -31,7 +31,8 @@ import { StatCard } from '@/features/dashboard/components/ui/stat-card'
 
 
 import { getOverview, kdKeys, pushChannel, type Site, useIsAdmin } from './api'
-import { MultiLineChart, StackedBarChart } from './mini-charts'
+import { KdChart } from './charts'
+import { getDashboardChartColors } from '@/features/dashboard/lib/charts'
 
 const compact = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}K` : String(n))
 
@@ -51,7 +52,7 @@ export function KdOverview() {
   const days = d?.days ?? []
 
   const siteSeries = d?.site_series ?? []
-  const SERIES_COLORS = ['var(--chart-1)', 'var(--chart-2)', 'var(--chart-3)', 'var(--chart-4)', 'var(--chart-5)']
+  const seriesColors = getDashboardChartColors(siteSeries.length)
   const money = d ? d.used / (d.quota_per_unit || 500000) : 0
 
   return (
@@ -133,10 +134,10 @@ export function KdOverview() {
 
       <div className='grid gap-4 lg:grid-cols-2'>
         <PanelWrapper title='推送趋势' description='近 14 天每日远程调用次数（创建 / 更新 / 删除渠道）' loading={q.isLoading} height='h-72'>
-          <div className='p-3'>{d && <StackedBarChart data={days} xKey='date' series={[{ key: 'success', label: '成功', color: 'var(--success)' }, { key: 'failed', label: '失败', color: 'var(--destructive)' }]} />}</div>
+          <div className='p-3'>{d && <KdChart kind='stacked-bar' data={days} xKey='date' series={[{ key: 'success', label: '成功', color: '#22c55e' }, { key: 'failed', label: '失败', color: '#ef4444' }]} />}</div>
         </PanelWrapper>
         <PanelWrapper title='各站点调用量' description={`近 14 天每日请求数（千次），由定时同步从站点回拉${isAdmin ? '' : '，仅含你的渠道'}`} loading={q.isLoading} height='h-72'>
-          <div className='p-3'>{d && <MultiLineChart data={days} xKey='date' series={siteSeries.map((x, i) => ({ key: x.key, label: x.name, color: SERIES_COLORS[i % SERIES_COLORS.length] }))} />}</div>
+          <div className='p-3'>{d && <KdChart kind='line' data={days} xKey='date' series={siteSeries.map((x, i) => ({ key: x.key, label: x.name, color: seriesColors[i % seriesColors.length] ?? '#5B8FF9' }))} />}</div>
         </PanelWrapper>
       </div>
 

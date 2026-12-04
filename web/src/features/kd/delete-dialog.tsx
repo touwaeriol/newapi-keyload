@@ -53,7 +53,6 @@ export function KdDeleteChannelDialog(props: { open: boolean; onOpenChange: (v: 
       for (const t of targets) {
         list = list.map((x) => (x.site_id === t.site_id ? { ...x, state: 'running' } : x))
         setSteps(list)
-        await new Promise((r) => setTimeout(r, 450))
         const r = await deleteChannelOnSite(props.channelId, t.site_id)
         if (!r.ok) failures.push(`${t.site_name}：${r.message}`)
         list = list.map((x) => (x.site_id === t.site_id ? { ...x, state: r.ok ? 'ok' : 'failed', message: r.message } : x))

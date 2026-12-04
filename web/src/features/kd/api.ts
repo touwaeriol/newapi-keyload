@@ -16,6 +16,8 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { t } from 'i18next'
+
 import { api } from '@/lib/http-client'
 import { ROLE } from '@/lib/roles'
 import { useAuthStore } from '@/stores/auth-store'
@@ -71,7 +73,7 @@ export interface SyncLogRow {
   id: number
   site_id: number
   created_at: number
-  trigger: '定时' | '手动'
+  trigger: SyncTrigger
   success: boolean
   channels: number
   disabled: number
@@ -157,18 +159,22 @@ export interface PushLogRow {
   supplier_name: string
   site_id: number
   site_name: string
-  action: string
-  trigger: string
+  action: PushLogAction
+  trigger: PushLogTrigger
   success: boolean
   use_time: number
   message: string
+  /** request sent to the site (Key masked by the server) */
+  request_summary?: string
+  /** response from the site (secrets masked by the server) */
+  response_summary?: string
 }
 type Resp<T> = { success: boolean; message?: string; data: T }
 type Paged<T> = { items: T[]; total: number; page: number; page_size: number }
 
 async function unwrap<T>(p: Promise<{ data: Resp<T> }>): Promise<T> {
   const res = await p
-  if (!res.data.success) throw new Error(res.data.message || '请求失败')
+  if (!res.data.success) throw new Error(res.data.message || t('Request failed'))
   return res.data.data
 }
 
@@ -228,31 +234,55 @@ export const getOverview = () => unwrap<{
 export const getPushLogs = (params: Record<string, unknown>) =>
   unwrap<Paged<PushLogRow> & { stats: { total: number; success: number } }>(api.get('/api/push_log/', { params }))
 
-export type SiteAuthType = 'token' | 'password'
+/** api_key: API Key / access token + user id (New-Api-User header); password: account login → session */
+export type SiteAuthType = 'api_key' | 'password'
+/** Labels and descriptions are i18n keys: render them with t(). */
 export const AUTH_TYPES: { value: SiteAuthType; label: string; desc: string }[] = [
-  { value: 'token', label: 'API Key / 访问令牌 + 用户 ID', desc: '请求时带 Authorization: Bearer <令牌> 和 New-Api-User: <用户 ID> 请求头（new-api 推荐）' },
-  { value: 'password', label: '账号密码（登录获取 session）', desc: '平台用账号密码登录远程站点拿到 session，过期后自动重新登录' },
+  { value: 'api_key', label: 'API Key / access token + user ID', desc: 'Requests carry the Authorization: Bearer <token> and New-Api-User: <user ID> headers (recommended for new-api)' },
+  { value: 'password', label: 'Username and password (session login)', desc: 'The platform signs in to the remote site with the username and password to get a session, and signs in again when it expires' },
 ]
 export const SYNC_INTERVALS = [
-  { value: 5, label: '每 5 分钟' },
-  { value: 10, label: '每 10 分钟（默认）' },
-  { value: 30, label: '每 30 分钟' },
-  { value: 60, label: '每小时' },
-  { value: 0, label: '关闭定时同步' },
+  { value: 5, label: 'Every 5 minutes' },
+  { value: 10, label: 'Every 10 minutes (default)' },
+  { value: 30, label: 'Every 30 minutes' },
+  { value: 60, label: 'Every hour' },
+  { value: 0, label: 'Scheduled sync off' },
 ]
 /** whether the site type can delete remote channels */
 export const SITE_TYPE_CAN_DELETE: Record<string, boolean> = { 'new-api': true, mangoglow: false }
 export const SITE_TYPES = [
   { value: 'new-api', label: 'new-api', enabled: true },
-  { value: 'mangoglow', label: 'mangoglow（渠道只能禁用并归档，不能删除）', enabled: true },
-  { value: 'one-api', label: 'one-api（规划中）', enabled: false },
-  { value: 'custom', label: '自定义平台（规划中）', enabled: false },
+  { value: 'mangoglow', label: 'mangoglow (channels can only be disabled and archived, not deleted)', enabled: true },
+  { value: 'one-api', label: 'one-api (planned)', enabled: false },
+  { value: 'custom', label: 'Custom platform (planned)', enabled: false },
 ]
 
 export const PUSH_STATUS_META: Record<PushStatus, { label: string; variant: 'success' | 'warning' | 'danger' | 'info' | 'neutral' }> = {
-  pushed: { label: '已推送', variant: 'success' },
-  pending: { label: '待推送', variant: 'warning' },
-  pushing: { label: '推送中', variant: 'info' },
-  failed: { label: '失败', variant: 'danger' },
-  skipped: { label: '已跳过', variant: 'neutral' },
+  pushed: { label: 'Pushed', variant: 'success' },
+  pending: { label: 'Pending push', variant: 'warning' },
+  pushing: { label: 'Pushing', variant: 'info' },
+  failed: { label: 'Failed', variant: 'danger' },
+  skipped: { label: 'Skipped', variant: 'neutral' },
+}
+
+/** One remote call per push log row (backend constant: create / update / delete / archive). */
+export type PushLogAction = 'create' | 'update' | 'delete' | 'archive'
+export const PUSH_LOG_ACTIONS: Record<PushLogAction, string> = {
+  create: 'Create channel',
+  update: 'Update channel',
+  delete: 'Delete channel',
+  archive: 'Disable and archive',
+}
+/** auto = channel / site change; manual_retry = retry button; admin_withdraw = admin withdrew it; user_delete = channel deleted (site by site) */
+export type PushLogTrigger = 'auto' | 'manual_retry' | 'admin_withdraw' | 'user_delete'
+export const PUSH_LOG_TRIGGERS: Record<PushLogTrigger, string> = {
+  auto: 'Automatic',
+  manual_retry: 'Manual retry',
+  admin_withdraw: 'Withdrawn by admin',
+  user_delete: 'Deleted by user',
+}
+export type SyncTrigger = 'scheduled' | 'manual'
+export const SYNC_TRIGGERS: Record<SyncTrigger, string> = {
+  scheduled: 'Scheduled',
+  manual: 'Manual',
 }
