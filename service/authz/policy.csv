@@ -16,3 +16,4 @@ p, admin, /api/user/:id, ^(GET|DELETE)$
 p, admin, /api/user/:id/, ^DELETE$
 p, admin, /api/option/, ^(GET|PUT)$
 p, admin, /api/authz/catalog, ^GET$
+p, admin, /api/group/, ^GET$
