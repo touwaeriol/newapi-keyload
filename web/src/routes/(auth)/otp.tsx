@@ -16,10 +16,12 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, redirect } from '@tanstack/react-router'
 
-import { Otp } from '@/features/auth/otp'
-
+// KeyDispatch: username + password sign-in only (no registration, 2FA, OAuth
+// or password reset), so this route just sends people back to the sign-in page.
 export const Route = createFileRoute('/(auth)/otp')({
-  component: Otp,
+  beforeLoad: () => {
+    throw redirect({ to: '/sign-in' })
+  },
 })

@@ -74,7 +74,7 @@ export const USER_ROLE = {
 
 export const USER_ROLES = {
   [USER_ROLE.USER]: {
-    labelKey: '供应商',
+    labelKey: 'Supplier',
     value: USER_ROLE.USER,
     icon: User,
   },
@@ -84,14 +84,14 @@ export const USER_ROLES = {
     icon: Users,
   },
   [USER_ROLE.ROOT]: {
-    labelKey: '管理员（超级）',
+    labelKey: 'Admin (super)',
     value: USER_ROLE.ROOT,
     icon: Shield,
   },
 } as const
 
 export const getUserRoleOptions = (t: (key: string) => string) => [
-  { label: t('供应商'), value: String(USER_ROLE.USER), icon: User },
+  { label: t('Supplier'), value: String(USER_ROLE.USER), icon: User },
   { label: t('Admin'), value: String(USER_ROLE.ADMIN), icon: Users },
   { label: t('Root'), value: String(USER_ROLE.ROOT), icon: Shield },
 ]

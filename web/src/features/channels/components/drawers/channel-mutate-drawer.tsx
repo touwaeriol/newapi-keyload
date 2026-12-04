@@ -18,10 +18,10 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { KdPushPreviewSection } from '@/features/kd/push-preview-section'
 import {
-  KdTemplateExtraSection,
   type KdTemplateMode,
   templateToChannelLike,
-} from '@/features/kd/template-mode'
+} from '@/features/kd/lib/template'
+import { KdTemplateExtraSection } from '@/features/kd/template-mode'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -1124,6 +1124,20 @@ export function ChannelMutateDrawer({
       configured: upstreamModelDetectionConfigured,
     })
   }
+  let sheetTitle = isEditing ? t('Edit Channel') : t('Create Channel')
+  let sheetDescription = isEditing
+    ? t("Update channel configuration and click save when you're done.")
+    : t('Add a new channel by providing the necessary information.')
+  let submitLabel = isEditing ? t('Update Channel') : t('Save changes')
+  if (kdTemplate) {
+    sheetTitle = kdTemplate.template ? t('Edit template') : t('New template')
+    sheetDescription = t(
+      'Site "{{name}}" · Optional; these default attributes are applied automatically when a channel of this type is pushed to this site',
+      { name: kdTemplate.siteName }
+    )
+    submitLabel = t('Save template')
+  }
+
   const editorNavItems: ChannelEditorNavItem[] = [
     {
       id: CHANNEL_EDITOR_SECTION_IDS.identity,
@@ -1143,9 +1157,9 @@ export function ChannelMutateDrawer({
     },
     {
       id: CHANNEL_EDITOR_SECTION_IDS.targets,
-      title: '自动推送',
-      description: '按类型自动推送',
-      statusLabel: '按类型自动推送',
+      title: t('Auto push'),
+      description: t('Auto push by type'),
+      statusLabel: t('Auto push by type'),
       status: 'configured',
       icon: <Send className='h-4 w-4' aria-hidden='true' />,
     },
@@ -1919,28 +1933,14 @@ export function ChannelMutateDrawer({
                     <ChannelTypeLogo type={currentType} size={22} />
                   </IconBadge>
                   <span>
-                    {kdTemplate
-                      ? kdTemplate.template
-                        ? '编辑模板'
-                        : '新增模板'
-                      : isEditing
-                        ? t('Edit Channel')
-                        : t('Create Channel')}
+                    {sheetTitle}
                     <span className='text-muted-foreground ml-2 text-sm font-normal'>
                       {t(currentTypeLabel)}
                     </span>
                   </span>
                 </SheetTitle>
                 <SheetDescription className='mt-1'>
-                  {kdTemplate
-                    ? `站点「${kdTemplate.siteName}」· 可选；推送该类型的渠道到本站点时自动套用这些默认属性`
-                    : isEditing
-                    ? t(
-                        "Update channel configuration and click save when you're done."
-                      )
-                    : t(
-                        'Add a new channel by providing the necessary information.'
-                      )}
+                  {sheetDescription}
                 </SheetDescription>
               </div>
               {!isEditing && !kdTemplate && (
@@ -2026,9 +2026,9 @@ export function ChannelMutateDrawer({
                               item.id === CHANNEL_EDITOR_SECTION_IDS.targets
                                 ? {
                                     ...item,
-                                    title: '模板设置',
-                                    description: '命名规则',
-                                    statusLabel: '命名规则',
+                                    title: t('Template settings'),
+                                    description: t('Naming rules'),
+                                    statusLabel: t('Naming rules'),
                                   }
                                 : item
                             )
@@ -3822,7 +3822,7 @@ export function ChannelMutateDrawer({
                                     <FormControl>
                                       <Input
                                         type='number'
-                                        placeholder='留空由站点模板补充'
+                                        placeholder={t('Leave blank to use the site template')}
                                         {...field}
                                         value={field.value ?? ''}
                                         onChange={(e) =>
@@ -3847,7 +3847,7 @@ export function ChannelMutateDrawer({
                                     <FormControl>
                                       <Input
                                         type='number'
-                                        placeholder='留空由站点模板补充'
+                                        placeholder={t('Leave blank to use the site template')}
                                         {...field}
                                         value={field.value ?? ''}
                                         onChange={(e) =>
@@ -4955,11 +4955,7 @@ export function ChannelMutateDrawer({
               {isSubmitting && (
                 <Loader2 className='mr-2 h-4 w-4 animate-spin' />
               )}
-              {kdTemplate
-                ? '保存模板'
-                : isEditing
-                  ? t('Update Channel')
-                  : t('Save changes')}
+              {submitLabel}
             </Button>
           </SheetFooter>
         </SheetContent>

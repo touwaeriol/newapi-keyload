@@ -54,10 +54,10 @@ jobs:
         run: bun run build
       - name: Typecheck
         run: bun run typecheck
-      - name: Test
-        # includes base-url-rule.test.ts, which shares testdata/base_url_rule_cases.json with the Go tests
-        run: bun run test
       - name: Lint
-        # Baseline new-api web/ code still has oxlint errors; non-blocking until the frontend task cleans them up.
-        continue-on-error: true
+        # upstream new-api files keep their known findings as warnings (see .oxlintrc.json overrides);
+        # KeyDispatch code and every file we changed are linted at error level
         run: bun run lint
+      - name: Test
+        # includes __tests__/base-url-rule-shared.test.ts, which shares testdata/base_url_rule_cases.json with the Go tests
+        run: bun run test

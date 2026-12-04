@@ -29,20 +29,43 @@ For commercial licensing, please contact support@quantumnous.com
  *            | "true"
  * STRING is double-quoted. An empty / whitespace base_url counts as null.
  * URLs are compared after trimming and dropping a trailing slash.
- * An empty rule means DEFAULT_BASE_URL_RULE.
+ * An empty rule means the default rule (`base_url == null`).
  * The Go backend (service/baseurlrule) implements the same language; both run
  * testdata/base_url_rule_cases.json at the repository root.
+ *
+ * Pure functions only (no i18n / DOM): errors are returned as an i18n key plus
+ * interpolation params, the UI renders them with t(issue.key, issue.params).
  */
 
 export const DEFAULT_BASE_URL_RULE = 'base_url == null'
 
+/** `desc` is an i18n key. */
 export const BASE_URL_RULE_EXAMPLES: { rule: string; desc: string }[] = [
-  { rule: 'base_url == null', desc: '必须留空（使用渠道类型的官方地址），默认值' },
-  { rule: 'base_url in ["https://api.openai.com", "https://api.anthropic.com"]', desc: '只能是列出的地址之一' },
-  { rule: 'base_url matches "^https://[a-z0-9-]+\\.example\\.com$"', desc: '符合正则表达式' },
-  { rule: 'base_url == null || base_url matches "^https://"', desc: '留空，或者是任意 https 地址' },
-  { rule: 'true', desc: '不限制' },
+  { rule: 'base_url == null', desc: 'Must be empty (use the official address of the channel type); the default' },
+  { rule: 'base_url in ["https://api.openai.com", "https://api.anthropic.com"]', desc: 'Must be one of the listed addresses' },
+  { rule: 'base_url matches "^https://[a-z0-9-]+\\.example\\.com$"', desc: 'Must match the regular expression' },
+  { rule: 'base_url == null || base_url matches "^https://"', desc: 'Empty, or any https address' },
+  { rule: 'true', desc: 'Unrestricted' },
 ]
+
+/** A rule syntax error: `key` is an i18n key, `params` its interpolation values. */
+export interface BaseUrlRuleIssue {
+  key: string
+  params?: Record<string, string>
+}
+
+export class BaseUrlRuleError extends Error {
+  readonly issue: BaseUrlRuleIssue
+  constructor(key: string, params?: Record<string, string>) {
+    super(key.replaceAll(/\{\{(\w+)\}\}/g, (_m, k: string) => params?.[k] ?? ''))
+    this.name = 'BaseUrlRuleError'
+    this.issue = { key, params }
+  }
+}
+
+function fail(key: string, params?: Record<string, string>): never {
+  throw new BaseUrlRuleError(key, params)
+}
 
 type Tok = { t: 'id' | 'str' | 'op' | 'punct'; v: string }
 
@@ -59,7 +82,7 @@ function tokenize(src: string): Tok[] {
         if (src[j] === '\\' && j + 1 < src.length) { s += src[j] + src[j + 1]; j += 2; continue }
         s += src[j]; j++
       }
-      if (j >= src.length) throw new Error('字符串缺少结束引号')
+      if (j >= src.length) fail('String is missing its closing quote')
       out.push({ t: 'str', v: s.replaceAll('\\"', '"') })
       i = j + 1
       continue
@@ -69,7 +92,7 @@ function tokenize(src: string): Tok[] {
     if ('[],'.includes(c)) { out.push({ t: 'punct', v: c }); i++; continue }
     const m = /^[A-Za-z_][A-Za-z0-9_]*/.exec(src.slice(i))
     if (m) { out.push({ t: 'id', v: m[0] }); i += m[0].length; continue }
-    throw new Error(`无法识别的字符「${c}」`)
+    fail('Unrecognized character "{{char}}"', { char: c })
   }
   return out
 }
@@ -83,7 +106,11 @@ function parse(src: string): Cond {
   const take = () => toks[p++]
   const expect = (t: Tok['t'], v?: string) => {
     const k = take()
-    if (!k || k.t !== t || (v && k.v !== v)) throw new Error(`此处应为 ${v ?? (t === 'str' ? '带引号的字符串' : t)}`)
+    if (!k || k.t !== t || (v && k.v !== v)) {
+      if (v) fail('Expected "{{token}}" here', { token: v })
+      if (t === 'str') fail('Expected a quoted string here')
+      fail('Expected {{token}} here', { token: t })
+    }
     return k
   }
   const strList = () => {
@@ -95,18 +122,18 @@ function parse(src: string): Cond {
   }
   const cond = (): Cond => {
     const k = take()
-    if (!k) throw new Error('表达式不完整')
+    if (!k) return fail('Incomplete expression')
     if (k.t === 'id' && k.v === 'true') return () => true
-    if (k.t !== 'id' || k.v !== 'base_url') throw new Error('条件必须以 base_url 开头')
+    if (k.t !== 'id' || k.v !== 'base_url') fail('A condition must start with base_url')
     const op = take()
-    if (!op) throw new Error('base_url 后面缺少运算符')
+    if (!op) return fail('Missing operator after base_url')
     if (op.v === '==' || op.v === '!=') {
       const r = take()
-      if (!r) throw new Error('缺少比较值')
+      if (!r) return fail('Missing comparison value')
       let eq: Cond
       if (r.t === 'id' && r.v === 'null') eq = (v) => v === null
       else if (r.t === 'str') { const s = norm(r.v); eq = (v) => v === s }
-      else throw new Error('比较值应为 null 或带引号的字符串')
+      else return fail('The comparison value must be null or a quoted string')
       return op.v === '==' ? eq : (v) => !eq(v)
     }
     if (op.t === 'id' && op.v === 'not') {
@@ -121,10 +148,10 @@ function parse(src: string): Cond {
     if (op.t === 'id' && op.v === 'matches') {
       const s = expect('str').v
       let re: RegExp
-      try { re = new RegExp(s) } catch { throw new Error(`正则表达式无效：${s}`) }
+      try { re = new RegExp(s) } catch { return fail('Invalid regular expression: {{pattern}}', { pattern: s }) }
       return (v) => v !== null && re.test(v)
     }
-    throw new Error(`不支持的运算符「${op.v}」`)
+    return fail('Unsupported operator "{{op}}"', { op: op.v })
   }
   const and = (): Cond => {
     const parts = [cond()]
@@ -133,7 +160,7 @@ function parse(src: string): Cond {
   }
   const parts = [and()]
   while (peek()?.t === 'op' && peek()?.v === '||') { take(); parts.push(and()) }
-  if (p < toks.length) throw new Error(`多余的内容「${toks[p].v}」`)
+  if (p < toks.length) fail('Unexpected content "{{token}}"', { token: toks[p].v })
   return (v) => parts.some((f) => f(v))
 }
 
@@ -142,20 +169,30 @@ export function norm(v: string | null | undefined): string | null {
   return s ? s : null
 }
 
-/** Throws a readable error when the rule is invalid. An empty rule means DEFAULT_BASE_URL_RULE (same as the Go backend). */
+/** Throws a readable error when the rule is invalid. */
 export function compileBaseUrlRule(rule: string): Cond {
-  const src = rule.trim()
-  return parse(src || DEFAULT_BASE_URL_RULE)
+  return parse(rule.trim() || DEFAULT_BASE_URL_RULE)
 }
 
-export function checkBaseUrlRule(rule: string, baseUrl: string | null | undefined): { ok: boolean; error?: string } {
+function toIssue(e: unknown): BaseUrlRuleIssue {
+  if (e instanceof BaseUrlRuleError) return e.issue
+  return { key: 'Invalid rule: {{message}}', params: { message: e instanceof Error ? e.message : String(e) } }
+}
+
+export function checkBaseUrlRule(rule: string, baseUrl: string | null | undefined): { ok: boolean; error?: BaseUrlRuleIssue } {
   try {
     return { ok: compileBaseUrlRule(rule)(norm(baseUrl)) }
   } catch (e) {
-    return { ok: false, error: (e as Error).message }
+    return { ok: false, error: toIssue(e) }
   }
 }
 
-export function validateBaseUrlRule(rule: string): string | null {
-  try { compileBaseUrlRule(rule); return null } catch (e) { return (e as Error).message }
+/** null when the rule is valid. */
+export function validateBaseUrlRule(rule: string): BaseUrlRuleIssue | null {
+  try {
+    compileBaseUrlRule(rule)
+    return null
+  } catch (e) {
+    return toIssue(e)
+  }
 }

@@ -32,7 +32,7 @@ const DEFAULT_ROLE = ROLE.GUEST
 const ROLE_LABEL_KEYS: Record<RoleValue, string> = {
   [ROLE.SUPER_ADMIN]: 'Super Admin',
   [ROLE.ADMIN]: 'Admin',
-  [ROLE.USER]: '供应商',
+  [ROLE.USER]: 'Supplier',
   [ROLE.GUEST]: 'Guest',
 }
 

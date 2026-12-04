@@ -16,10 +16,12 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, redirect } from '@tanstack/react-router'
 
-import { ForgotPassword } from '@/features/auth/forgot-password'
-
+// KeyDispatch: username + password sign-in only (no registration, 2FA, OAuth
+// or password reset), so this route just sends people back to the sign-in page.
 export const Route = createFileRoute('/(auth)/forgot-password')({
-  component: ForgotPassword,
+  beforeLoad: () => {
+    throw redirect({ to: '/sign-in' })
+  },
 })

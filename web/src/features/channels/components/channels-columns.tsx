@@ -176,13 +176,23 @@ function UpstreamUpdateTags({ channel }: { channel: Channel }) {
  * Priority cell component with inline editing
  */
 function PriorityCell({ channel }: { channel: Channel }) {
+  const { t } = useTranslation()
   if (isTagAggregateRow(channel)) {
     return <TagPriorityCell channel={channel} />
   }
 
   // left blank by the supplier: the site template fills it when pushing
   if (channel.priority == null) {
-    return <span className='text-muted-foreground text-xs' title='留空，推送时由站点模板补充（在编辑抽屉里填写）'>留空</span>
+    return (
+      <span
+        className='text-muted-foreground text-xs'
+        title={t(
+          'Left blank; the site template fills it in when pushing (set it in the edit drawer)'
+        )}
+      >
+        {t('Left blank')}
+      </span>
+    )
   }
   return (
     <ChannelFieldCell
@@ -269,13 +279,23 @@ function ChannelFieldCell({
  * Weight cell component with inline editing
  */
 function WeightCell({ channel }: { channel: Channel }) {
+  const { t } = useTranslation()
   if (isTagAggregateRow(channel)) {
     return <TagWeightCell channel={channel} />
   }
 
   // left blank by the supplier: the site template fills it when pushing
   if (channel.weight == null) {
-    return <span className='text-muted-foreground text-xs' title='留空，推送时由站点模板补充（在编辑抽屉里填写）'>留空</span>
+    return (
+      <span
+        className='text-muted-foreground text-xs'
+        title={t(
+          'Left blank; the site template fills it in when pushing (set it in the edit drawer)'
+        )}
+      >
+        {t('Left blank')}
+      </span>
+    )
   }
   return (
     <ChannelFieldCell
@@ -1043,7 +1063,7 @@ export function useChannelsColumns(
         ? [
             {
               id: 'kd_owner',
-              header: '所属用户',
+              header: t('Owner'),
               meta: { mobileHidden: true },
               cell: ({ row }: { row: { original: Channel } }) => (
                 <OwnerCell channelId={row.original.id} />
@@ -1057,7 +1077,7 @@ export function useChannelsColumns(
       // KeyDispatch: per-site push status
       {
         id: 'kd_push',
-        header: '站点推送状态',
+        header: t('Site push status'),
         cell: ({ row }) =>
           isTagAggregateRow(row.original) ? null : (
             <PushStatusCell

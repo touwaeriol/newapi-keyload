@@ -55,6 +55,7 @@ func InitDB(dsn string) error {
 func AllModels() []any {
 	return []any{
 		&User{},
+		&UserSession{},
 		&Option{},
 		&Site{},
 		&SiteChannelType{},
