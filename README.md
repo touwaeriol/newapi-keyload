@@ -298,9 +298,9 @@ mangoglow 创建渠道时请求体顶层必须带 `security_gateway`。平台默
 | `POST /api/channel/:id/kd_delete/start` → `POST .../kd_delete/site` → `POST .../kd_delete/finish` | 逐站点删除渠道；`DELETE /api/channel/:id` 和 `POST /api/channel/batch`（批量删除）走同样逻辑 |
 | `GET /api/push_log/` | 推送日志（每次远程调用一条，已脱敏） |
 | `GET /api/kd/overview`、`GET /api/kd/site_names` | 概括页数据、站点名称（供筛选） |
-| `GET /api/channel/models`、`GET /api/channel/ops`、`GET /api/group/`、`GET /api/prefill_group`、`GET /api/user/2fa/status`、`GET /api/user/passkey`、`GET /api/authz/catalog` | 兼容 new-api 前端的只读接口：渠道和模板里出现过的模型、分组；2FA / Passkey 固定为未开启；权限目录为空 |
+| `GET /api/channel/models`、`GET /api/channel/ops`、`GET /api/group/`、`GET /api/prefill_group`、`GET /api/user/2fa/status`、`GET /api/user/passkey`、`GET /api/authz/catalog` | 兼容 new-api 前端的只读接口：模型、分组取自调用者自己的渠道（管理员为全部渠道，并合并站点模板里的值）；2FA / Passkey 固定为未开启；权限目录为空 |
 
-new-api 渠道页原有的测试渠道、查询余额、获取上游模型、复制渠道、多 Key 管理、标签模式等接口没有实现（返回 403），对应入口已从渠道行菜单移除；渠道表单里的「从上游获取」按钮目前仍会报无权限。
+new-api 渠道页原有的测试渠道、查询余额、获取上游模型、复制渠道、多 Key 管理、标签模式等接口没有实现（返回 403），对应入口已从渠道行菜单和渠道表单（「从上游获取」）移除。
 
 需要登录的接口都要在 `service/authz/policy.csv` 里有一行策略（角色、路径、方法），没有策略的接口对所有人返回 403。
 

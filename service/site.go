@@ -298,6 +298,7 @@ func TestSite(id int, in SiteInput) (*siteadapter.ConnectionInfo, error) {
 			return nil, ErrSiteNotFound
 		}
 	}
+	saved := *site
 	if in.BaseURL != "" {
 		site.BaseURL = strings.TrimRight(strings.TrimSpace(in.BaseURL), "/")
 	}
@@ -326,7 +327,11 @@ func TestSite(id int, in SiteInput) (*siteadapter.ConnectionInfo, error) {
 	} else {
 		info, err = testWithAdapter(site)
 	}
-	if id > 0 {
+	// only a test of the saved site with its saved settings says something about the site; a draft
+	// (unsaved address, account or credential typed into the drawer) must not overwrite its status
+	draft := in.secret() != "" || site.BaseURL != saved.BaseURL || site.Type != saved.Type ||
+		site.AuthType != saved.AuthType || site.CredentialUserId != saved.CredentialUserId || site.LoginUsername != saved.LoginUsername
+	if id > 0 && !draft {
 		updates := map[string]any{"conn_status": "fail", "latency": int64(0)}
 		if err == nil {
 			updates = map[string]any{"conn_status": "ok", "latency": info.LatencyMs, "remote_channel_count": info.RemoteChannelCount}

@@ -5,6 +5,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/touwaeriol/newapi-keyload/common"
+	"github.com/touwaeriol/newapi-keyload/middleware"
 	"github.com/touwaeriol/newapi-keyload/model"
 )
 
@@ -21,25 +22,15 @@ func GetPrefillGroups(c *gin.Context) {
 	common.ApiSuccess(c, []any{})
 }
 
-// GetGroups handles GET /api/group/: channel groups in use (channels and templates) plus "default".
+// GetGroups handles GET /api/group/: "default" plus the groups used by the caller's channels;
+// admins also get the groups of site templates (suppliers never see other suppliers' groups).
 func GetGroups(c *gin.Context) {
-	groups := []string{"default"}
-	seen := map[string]struct{}{"default": {}}
-	var channelGroups []string
-	if err := model.DB.Model(&model.Channel{}).Distinct().Pluck(`"group"`, &channelGroups).Error; err != nil {
+	lists, err := ownedChannelValues(c, `"group"`, "group")
+	if err != nil {
 		common.ApiError(c, err)
 		return
 	}
-	for _, raw := range channelGroups {
-		for _, g := range strings.Split(raw, ",") {
-			g = strings.TrimSpace(g)
-			if _, ok := seen[g]; !ok && g != "" {
-				seen[g] = struct{}{}
-				groups = append(groups, g)
-			}
-		}
-	}
-	common.ApiSuccess(c, groups)
+	common.ApiSuccess(c, splitDistinct(append([]string{"default"}, lists...)))
 }
 
 // GetPasskeyStatus handles GET /api/user/passkey: passkeys are not supported.
@@ -52,38 +43,63 @@ func GetChannelOps(c *gin.Context) {
 	common.ApiSuccess(c, gin.H{"retry_times": 0})
 }
 
-// GetChannelModels handles GET /api/channel/models: model names used by channels and templates,
-// offered as suggestions in the channel drawer.
+// GetChannelModels handles GET /api/channel/models: model names used by the caller's channels
+// (admins: every channel and site template), offered as suggestions in the channel drawer.
 func GetChannelModels(c *gin.Context) {
-	var lists []string
-	if err := model.DB.Model(&model.Channel{}).Distinct().Pluck("models", &lists).Error; err != nil {
+	lists, err := ownedChannelValues(c, "models", "models")
+	if err != nil {
 		common.ApiError(c, err)
 		return
+	}
+	names := splitDistinct(lists)
+	out := make([]gin.H, 0, len(names))
+	for _, m := range names {
+		out = append(out, gin.H{"id": m, "object": "model"})
+	}
+	common.ApiSuccess(c, out)
+}
+
+// ownedChannelValues returns a comma-separated channel column of the channels the caller may see,
+// plus (admins only) the same attribute of every site template.
+func ownedChannelValues(c *gin.Context, column string, templateKey string) ([]string, error) {
+	isAdmin := middleware.IsAdmin(c)
+	var lists []string
+	if err := model.DB.Model(&model.Channel{}).Scopes(model.ScopeOwnedBy(middleware.GetUserId(c), isAdmin)).
+		Distinct().Pluck(column, &lists).Error; err != nil {
+		return nil, err
+	}
+	if !isAdmin {
+		return lists, nil
 	}
 	var templates []model.Template
 	if err := model.DB.Select("attributes").Find(&templates).Error; err != nil {
-		common.ApiError(c, err)
-		return
+		return nil, err
 	}
 	for _, t := range templates {
-		var attrs struct {
-			Models string `json:"models"`
+		var attrs map[string]any
+		if common.UnmarshalJsonStr(t.Attributes, &attrs) != nil {
+			continue
 		}
-		if common.UnmarshalJsonStr(t.Attributes, &attrs) == nil {
-			lists = append(lists, attrs.Models)
+		if v, ok := attrs[templateKey].(string); ok {
+			lists = append(lists, v)
 		}
 	}
+	return lists, nil
+}
+
+// splitDistinct splits comma-separated lists into trimmed, non-empty, first-seen-order values.
+func splitDistinct(lists []string) []string {
 	seen := map[string]struct{}{}
-	out := make([]gin.H, 0)
+	out := make([]string, 0)
 	for _, list := range lists {
-		for _, m := range strings.Split(list, ",") {
-			m = strings.TrimSpace(m)
-			if _, ok := seen[m]; ok || m == "" {
+		for _, v := range strings.Split(list, ",") {
+			v = strings.TrimSpace(v)
+			if _, ok := seen[v]; ok || v == "" {
 				continue
 			}
-			seen[m] = struct{}{}
-			out = append(out, gin.H{"id": m, "object": "model"})
+			seen[v] = struct{}{}
+			out = append(out, v)
 		}
 	}
-	common.ApiSuccess(c, out)
+	return out
 }
