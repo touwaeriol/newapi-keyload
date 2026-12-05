@@ -6,6 +6,10 @@ export const ADMIN = {
   password: process.env.E2E_ADMIN_PASSWORD ?? 'e2e-admin-password',
 }
 
+/** The fake remote new-api site started by playwright.config.ts (tools/fakesite). */
+export const fakeSitePort = Number(process.env.E2E_FAKESITE_PORT ?? 3398)
+export const fakeSiteKey = 'sk-e2e-fake-site-admin-key'
+
 /** Unique per run, so the suite also works against a long-lived instance. */
 export function uniqueName(prefix: string): string {
   return `${prefix}${Date.now().toString(36).slice(-6)}`

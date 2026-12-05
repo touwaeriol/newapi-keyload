@@ -27,6 +27,8 @@ import {
 
 type ChannelModelsSectionProps = {
   children: ReactNode
+  /** KeyDispatch: the supplier channel form (models only; groups live in site templates) */
+  supplierForm?: boolean
 }
 
 export function ChannelModelsSection(props: ChannelModelsSectionProps) {
@@ -35,8 +37,12 @@ export function ChannelModelsSection(props: ChannelModelsSectionProps) {
   return (
     <SideDrawerSection>
       <SideDrawerSectionHeader
-        title={t('Models & Groups')}
-        description={t('Published models, groups, and model remapping rules.')}
+        title={props.supplierForm ? t('Models') : t('Models & Groups')}
+        description={
+          props.supplierForm
+            ? t('The models this channel offers; each site gets the ones it accepts.')
+            : t('Published models, groups, and model remapping rules.')
+        }
         icon={<Boxes className='h-4 w-4' aria-hidden='true' />}
         iconTone='chart-4'
       />

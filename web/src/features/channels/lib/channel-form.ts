@@ -205,9 +205,11 @@ export const channelFormSchema = z
     task_plugin_key: z.string().optional(),
     key: z.string(),
     openai_organization: z.string().optional(),
-    // KeyDispatch: optional — the site template supplies the models when the channel is pushed
+    // KeyDispatch: required for channels (checked on submit); in a site template it is the accepted
+    // model list and may be empty (= every model)
     models: z.string(),
-    group: z.array(z.string()).min(1, ERROR_MESSAGES.REQUIRED_GROUP),
+    // KeyDispatch: groups only exist in site templates (required there, checked on submit)
+    group: z.array(z.string()),
     model_mapping: z
       .string()
       .optional()

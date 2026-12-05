@@ -19,15 +19,14 @@ For commercial licensing, please contact support@quantumnous.com
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { getRouteApi, Link } from '@tanstack/react-router'
 import type { TFunction } from 'i18next'
-import { CheckCircle2, Edit, FlaskConical, Info, PlugZap, Plus, RefreshCw, Search, Trash2, XCircle } from 'lucide-react'
+import { CheckCircle2, Edit, FlaskConical, Info, PlugZap, Plus, RefreshCw, Search, XCircle } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
-import { ConfirmDialog } from '@/components/confirm-dialog'
 import { StaticDataTable, type StaticDataTableColumn } from '@/components/data-table'
-import { DataTableRowActionMenu } from '@/components/data-table/core/row-action-menu'
 import { BadgeListCell } from '@/components/data-table/core/badge-list-cell'
+import { MultiSelect } from '@/components/multi-select'
 import { SectionPageLayout } from '@/components/layout'
 import { StatusBadge } from '@/components/status-badge'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -35,16 +34,16 @@ import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbP
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
-import { DropdownMenuItem, DropdownMenuSeparator, DropdownMenuShortcut } from '@/components/ui/dropdown-menu'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { getGroups } from '@/features/channels/api'
 import { ChannelsProvider } from '@/features/channels/components/channels-provider'
 import { ChannelMutateDrawer } from '@/features/channels/components/drawers/channel-mutate-drawer'
 import { CHANNEL_TYPE_OPTIONS } from '@/features/channels/constants'
-import { deleteTemplate, getSite, getSyncLogs, SITE_TYPE_CAN_DELETE, saveTemplate, type Site, type SiteTemplate, SYNC_TRIGGERS, syncSite, testSite, updateSite } from '@/features/kd/api'
+import { getSite, getSyncLogs, SITE_TYPE_CAN_DELETE, saveTemplate, type Site, type SiteTemplate, SYNC_TRIGGERS, syncSite, testSite, updateSite } from '@/features/kd/api'
 import { PushBadge, PushDetailSheet } from '@/features/kd/push-status'
 import { BASE_URL_RULE_EXAMPLES, type BaseUrlRuleIssue, checkBaseUrlRule, DEFAULT_BASE_URL_RULE, validateBaseUrlRule } from '@/features/kd/base-url-rule'
 import { type KdTemplateMode, templateExtras } from '@/features/kd/lib/template'
@@ -192,7 +191,6 @@ function TemplatesTab(props: { site: Site }) {
   const { t } = useTranslation()
   const qc = useQueryClient()
   const [mode, setMode] = useState<KdTemplateMode | null>(null)
-  const [toDelete, setToDelete] = useState<SiteTemplate | null>(null)
   const templates = props.site.templates ?? []
   const missing = props.site.channel_types.filter((ct) => !templates.some((x) => x.channel_type === ct))
   const refresh = () => { qc.invalidateQueries({ queryKey: ['kd-sites'] }); qc.invalidateQueries({ queryKey: ['channels'] }) }
@@ -248,31 +246,20 @@ function TemplatesTab(props: { site: Site }) {
     ) },
     { id: 'type', header: t('Channel type'), cell: (x) => <ChannelTypeTag type={x.channel_type} /> },
     { id: 'group', header: t('Group'), cell: (x) => <BadgeListCell items={x.group.split(',').filter(Boolean).map((g) => <StatusBadge key={g} label={g} autoColor={g} size='sm' copyable={false} />)} /> },
-    { id: 'models', header: t('Models'), cell: (x) => <BadgeListCell items={x.models.split(',').filter(Boolean).map((m) => <StatusBadge key={m} label={m} autoColor={m} size='sm' className='font-mono' copyable={false} />)} /> },
-    { id: 'pw', header: t('Priority / Weight'), cell: (x) => <span className='tabular-nums'>{x.priority} / {x.weight}</span> },
+    { id: 'models', header: t('Accepted models'), cell: (x) => (x.models ? <BadgeListCell items={x.models.split(',').filter(Boolean).map((m) => <StatusBadge key={m} label={m} autoColor={m} size='sm' className='font-mono' copyable={false} />)} /> : <span className='text-muted-foreground'>{t('All')}</span>) },
+    { id: 'pw', header: t('Priority / Weight'), cell: (x) => <span className='tabular-nums'>{x.priority ?? '-'} / {x.weight ?? '-'}</span> },
     { id: 'tag', header: t('Tag'), cell: (x) => (x.tag ? <StatusBadge label={x.tag} autoColor={x.tag} size='sm' copyable={false} /> : <span className='text-muted-foreground'>-</span>) },
     { id: 'mapping', header: t('Model mapping'), cell: (x) => (x.model_mapping ? t('{{count}} entries', { count: Object.keys(safeJson(x.model_mapping)).length }) : '-') },
     { id: 'autoban', header: t('Auto disable'), cell: (x) => (x.auto_ban ? <StatusBadge label={t('On')} variant='success' copyable={false} /> : <StatusBadge label={t('Closed')} variant='neutral' copyable={false} />) },
     { id: 'actions', header: t('Actions'), cell: (x) => (
-      <div className='-ml-1.5 flex items-center gap-1'>
-        <Button variant='ghost' size='icon-sm' aria-label={t('Edit')} onClick={() => open(x)}><Edit /></Button>
-        <DataTableRowActionMenu ariaLabel={t('More')} modal={false}>
-          <DropdownMenuItem onClick={() => toast.info(t('Queued: sync template fields to pushed channels using this template (Key unchanged)'))}>
-            {t('Apply to pushed channels')}<DropdownMenuShortcut><RefreshCw size={16} /></DropdownMenuShortcut>
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem variant='destructive' onClick={() => setToDelete(x)}>
-            {t('Delete')}<DropdownMenuShortcut><Trash2 size={16} /></DropdownMenuShortcut>
-          </DropdownMenuItem>
-        </DataTableRowActionMenu>
-      </div>
+      <Button variant='ghost' size='icon-sm' aria-label={t('Edit')} onClick={() => open(x)}><Edit /></Button>
     ) },
   ]
 
   return (
     <div className='flex flex-col gap-3'>
       <div className='flex flex-wrap items-center justify-between gap-2'>
-        <p className='text-muted-foreground text-sm'>{t('Templates are optional and applied automatically when pushing. Each accepted channel type has at most one template.')}<strong className='text-foreground'>{t('Supplier first:')}</strong>{t("fields filled in by the supplier use the supplier's values; the template only fills fields the supplier truly left empty (group, models, model mapping, priority, weight, tag, test model). A supplier value of 0 or group default also counts as filled.")}</p>
+        <p className='text-muted-foreground text-sm'>{t('Each accepted channel type has exactly one template, created when the type is checked. When pushing, the template decides the group, model mapping, priority, weight, test model, auto disable and overrides; the models pushed are the supplier\'s models that the template\'s accepted list takes (empty list = every model). Changes are re-evaluated and synced automatically.')}</p>
         <Button size='sm' disabled={!missing.length} onClick={() => open()}>
           <Plus />{t('New template')}
         </Button>
@@ -281,7 +268,7 @@ function TemplatesTab(props: { site: Site }) {
         <Alert>
           <Info />
           <AlertDescription className='flex flex-wrap items-center gap-x-1'>
-            {t('These accepted types have no template (optional); their channels are pushed with their own fields:')}
+            {t('These accepted types have no group configured, so their channels are skipped; set a group:')}
             {missing.map((ct) => (
               <Button key={ct} variant='link' size='xs' className='h-auto px-1' onClick={() => open(undefined, ct)}>{typeLabel(ct, t)}</Button>
             ))}
@@ -292,15 +279,6 @@ function TemplatesTab(props: { site: Site }) {
       {mode && (
         <ChannelMutateDrawer open onOpenChange={(v) => !v && setMode(null)} currentRow={null} kdTemplate={mode} />
       )}
-      <ConfirmDialog
-        open={Boolean(toDelete)}
-        onOpenChange={(v) => !v && setToDelete(null)}
-        destructive
-        title={t('Delete template "{{name}}"?', { name: toDelete?.name ?? '' })}
-        desc={t('Remote channels already pushed are not affected; channels of this type will be pushed with their own fields from now on.')}
-        confirmText={t('Delete')}
-        handleConfirm={async () => { if (toDelete) { await deleteTemplate(props.site.id, toDelete.id); toast.success(t('Deleted.')); setToDelete(null); refresh() } }}
-      />
     </div>
   )
 }
@@ -310,6 +288,11 @@ function safeJson(s: string): Record<string, unknown> {
 }
 
 // ---------------- 可接收渠道类型 + Base URL 规则 ----------------
+/** group lists of each type's template */
+function templateGroups(templates: SiteTemplate[]): Record<number, string[]> {
+  return Object.fromEntries(templates.map((x) => [x.channel_type, x.group.split(',').map((g) => g.trim()).filter(Boolean)]))
+}
+
 function TypesTab(props: { site: Site; onSaved: () => void }) {
   const { t } = useTranslation()
   const [selected, setSelected] = useState<number[]>(props.site.channel_types)
@@ -317,19 +300,31 @@ function TypesTab(props: { site: Site; onSaved: () => void }) {
   const [q, setQ] = useState('')
   const [saving, setSaving] = useState(false)
   const [testing, setTesting] = useState<number | null>(null)
+  const templates = useMemo(() => props.site.templates ?? [], [props.site.templates])
+  const savedGroups = useMemo(() => templateGroups(templates), [templates])
+  const [groups, setGroups] = useState<Record<number, string[]>>(savedGroups)
   useEffect(() => {
     setSelected(props.site.channel_types)
     setRules(props.site.type_rules)
-  }, [props.site.channel_types, props.site.type_rules])
-  const templates = props.site.templates ?? []
+    setGroups(savedGroups)
+  }, [props.site.channel_types, props.site.type_rules, savedGroups])
+  const groupsQuery = useQuery({ queryKey: ['groups'], queryFn: getGroups })
+  const groupOptions = useMemo(() => {
+    const all = new Set([...(groupsQuery.data?.data ?? []), ...Object.values(groups).flat()])
+    return [...all].map((g) => ({ value: g, label: g }))
+  }, [groupsQuery.data, groups])
   const options = useMemo(() => CHANNEL_TYPE_OPTIONS.filter((o) => o.value > 0 && (!q || o.label.toLowerCase().includes(q.toLowerCase()))), [q])
   /** an empty input means the default rule */
   const ruleOf = (ct: number) => (rules[ct] ?? '').trim() || DEFAULT_BASE_URL_RULE
   const sortedSelected = [...selected].sort((x, y) => x - y)
   const serialize = (types: number[], r: (ct: number) => string) => JSON.stringify([...types].sort((x, y) => x - y).map((ct) => [ct, r(ct)]))
-  const dirty = serialize(selected, ruleOf) !== serialize(props.site.channel_types, (ct) => props.site.type_rules[ct] ?? DEFAULT_BASE_URL_RULE)
+  const groupsOf = (ct: number) => groups[ct] ?? []
+  const dirty =
+    serialize(selected, ruleOf) !== serialize(props.site.channel_types, (ct) => props.site.type_rules[ct] ?? DEFAULT_BASE_URL_RULE) ||
+    serialize(selected, (ct) => groupsOf(ct).join(',')) !== serialize(props.site.channel_types, (ct) => (savedGroups[ct] ?? []).join(','))
   const errors = Object.fromEntries(sortedSelected.map((ct) => [ct, validateBaseUrlRule(ruleOf(ct))]))
-  const hasError = Object.values(errors).some(Boolean)
+  const missingGroup = sortedSelected.filter((ct) => groupsOf(ct).length === 0)
+  const hasError = Object.values(errors).some(Boolean) || missingGroup.length > 0
   const toggle = (ct: number) => setSelected((s) => (s.includes(ct) ? s.filter((x) => x !== ct) : [...s, ct]))
 
   return (
@@ -391,6 +386,21 @@ function TypesTab(props: { site: Site; onSaved: () => void }) {
                     onChange={(e) => setRules({ ...rules, [ct]: e.target.value })}
                   />
                   <RuleHint issue={errors[ct]} empty={!(rules[ct] ?? '').trim()} isDefault={ruleOf(ct) === DEFAULT_BASE_URL_RULE} />
+                  <div className='mt-1 flex flex-col gap-1' data-testid={`kd-type-group-${ct}`}>
+                    <Label className='text-xs'>{t('Group *')}</Label>
+                    <MultiSelect
+                      options={groupOptions}
+                      selected={groupsOf(ct)}
+                      onChange={(v) => setGroups({ ...groups, [ct]: v })}
+                      placeholder={t('Select or type the remote site\'s groups')}
+                      allowCreate
+                    />
+                    <span className={cn('text-xs', groupsOf(ct).length ? 'text-muted-foreground' : 'text-destructive')}>
+                      {groupsOf(ct).length
+                        ? t('Pushed channels of this type join these groups on the site (several are joined with commas)')
+                        : t('Required: channels of this type are skipped until a group is set')}
+                    </span>
+                  </div>
                 </div>
                 <div className='flex gap-1'>
                   <Button variant='outline' size='sm' onClick={() => setTesting(ct)}><FlaskConical />{t('Test')}</Button>
@@ -406,16 +416,22 @@ function TypesTab(props: { site: Site; onSaved: () => void }) {
       </div>
 
       <div className='flex flex-wrap items-center justify-between gap-2'>
-        <span className='text-muted-foreground text-xs'>{t('After saving, the platform re-evaluates all channels with the new types and rules: newly eligible channels are pushed automatically; channels no longer eligible have their remote channels removed and are marked "Skipped".')}</span>
+        <span className='text-muted-foreground text-xs'>{missingGroup.length > 0 ? t('Set a group for every checked type before saving') : t('After saving, the platform re-evaluates all channels with the new types and rules: newly eligible channels are pushed automatically; channels no longer eligible have their remote channels removed and are marked "Skipped".')}</span>
         <div className='flex gap-2'>
-          <Button variant='outline' size='sm' disabled={!dirty} onClick={() => { setSelected(props.site.channel_types); setRules(props.site.type_rules) }}>{t('Revert')}</Button>
+          <Button variant='outline' size='sm' disabled={!dirty} onClick={() => { setSelected(props.site.channel_types); setRules(props.site.type_rules); setGroups(savedGroups) }}>{t('Revert')}</Button>
           <Button
             size='sm'
             disabled={!dirty || saving || hasError}
             onClick={async () => {
               setSaving(true)
               try {
-                await updateSite({ id: props.site.id, channel_types: selected, type_rules: Object.fromEntries(selected.map((ct) => [ct, ruleOf(ct)])) })
+                await updateSite({
+                  id: props.site.id,
+                  channel_types: selected,
+                  type_rules: Object.fromEntries(selected.map((ct) => [ct, ruleOf(ct)])),
+                  type_groups: Object.fromEntries(selected.map((ct) => [ct, groupsOf(ct).join(',')])),
+                  type_template_names: Object.fromEntries(selected.map((ct) => [ct, t('{{type}} template', { type: typeLabel(ct, t) })])),
+                })
                 toast.success(t('Saved; channel pushes were re-evaluated with the new types and rules'))
                 props.onSaved()
               } catch (e) {

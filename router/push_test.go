@@ -86,9 +86,36 @@ func (e *pushEnv) createSite(name, siteType string, srv *httptest.Server, types 
 	e.mustCall(http.MethodPost, "/api/site/", e.admin, map[string]any{
 		"name": name, "type": siteType, "base_url": srv.URL, "auth_type": "api_key",
 		"credential": pushFakeAPIKey, "credential_user_id": pushFakeUserID, "sync_interval": 10, "status": status,
-		"channel_types": types, "type_rules": rules,
+		"channel_types": types, "type_rules": rules, "type_groups": defaultTypeGroups(types),
 	}, &site)
 	return site.Id
+}
+
+// defaultTypeGroups gives every accepted type the group "default" (a group is required).
+func defaultTypeGroups(types []int) map[int]string {
+	groups := make(map[int]string, len(types))
+	for _, t := range types {
+		groups[t] = "default"
+	}
+	return groups
+}
+
+// setTemplate updates the template of an accepted type (it exists since the type was checked).
+func (e *pushEnv) setTemplate(siteId, channelType int, fields map[string]any) envelope {
+	e.t.Helper()
+	var site push.SiteView
+	e.mustCall(http.MethodGet, "/api/site/"+strconv.Itoa(siteId), e.admin, nil, &site)
+	for _, tmpl := range site.Templates {
+		if tmpl.ChannelType == channelType {
+			body := map[string]any{"id": tmpl.Id, "name": tmpl.Name, "channel_type": channelType, "group": tmpl.Group}
+			for k, v := range fields {
+				body[k] = v
+			}
+			return e.call(http.MethodPut, "/api/site/"+strconv.Itoa(siteId)+"/template", e.admin, body, nil)
+		}
+	}
+	e.t.Fatalf("site %d has no template for type %d", siteId, channelType)
+	return envelope{}
 }
 
 func (e *pushEnv) createChannel(token string, body map[string]any) int {
@@ -146,8 +173,7 @@ func TestPushStateMachine(t *testing.T) {
 	siteB := e.createSite("海外站 B", constant.SiteTypeNewAPI, srvB, []int{1}, map[int]string{1: `base_url == null || base_url matches "^https://relay\."`}, constant.StatusEnabled)
 	siteC := e.createSite("停用站 C", constant.SiteTypeNewAPI, srvC, []int{1}, nil, constant.StatusDisabled)
 	siteD := e.createSite("合作站 D", constant.SiteTypeMangoglow, srvD, []int{1}, map[int]string{1: "true"}, constant.StatusEnabled)
-	e.mustCall(http.MethodPost, "/api/site/"+strconv.Itoa(siteA)+"/template", e.admin,
-		map[string]any{"name": "OpenAI 模板", "channel_type": 1, "models": "gpt-4o", "group": "vip", "priority": 5}, nil)
+	require.True(t, e.setTemplate(siteA, 1, map[string]any{"models": "", "group": "vip", "priority": 5}).Success)
 
 	resp := e.call(http.MethodPut, "/api/site/", e.admin, map[string]any{"id": siteA, "channel_types": []int{1}, "type_rules": map[int]string{1: "base_url ="}}, nil)
 	assert.False(t, resp.Success)
@@ -186,14 +212,14 @@ func TestPushStateMachine(t *testing.T) {
 		assert.NotContains(t, l.RequestSummary, pushFakeAPIKey)
 	}
 
-	// base_url cleared: A becomes eligible (template fills empty fields), B and D are updated
+	// base_url cleared: A becomes eligible (pushed with the template's fields), B and D are updated
 	e.mustCall(http.MethodPut, "/api/channel/", e.acme, map[string]any{"id": chId, "base_url": nil}, nil)
 	recA = e.record(e.acme, chId, siteA)
 	require.Equal(t, constant.PushStatusPushed, recA.Status, recA.Reason)
 	value, source := fieldSource(recA, "group")
 	assert.Equal(t, [2]string{"vip", templatemergeTemplate}, [2]string{value, source})
 	value, source = fieldSource(recA, "models")
-	assert.Equal(t, [2]string{"m1", "supplier"}, [2]string{value, source}, "supplier first")
+	assert.Equal(t, [2]string{"m1", "intersect"}, [2]string{value, source}, "an empty accepted list takes every model")
 	assert.Equal(t, "vip", fakeA.Channel(remoteId(recA))["group"])
 	assert.Equal(t, "sk-acme-secret-0001", fakeA.Channel(remoteId(recA))["key"])
 	assert.Equal(t, "", fakeB.Channel(remoteId(recB))["base_url"], "a cleared base_url is cleared remotely")
@@ -399,7 +425,7 @@ func TestSiteCredentialChangeDropsSession(t *testing.T) {
 	e.mustCall(http.MethodPost, "/api/site/", e.admin, map[string]any{
 		"name": "mango", "type": constant.SiteTypeMangoglow, "base_url": srv.URL, "auth_type": "password",
 		"login_username": "mgadmin", "password": "mg-password-01", "sync_interval": 10, "status": constant.StatusEnabled,
-		"channel_types": []int{1}, "type_rules": map[int]string{1: "true"},
+		"channel_types": []int{1}, "type_rules": map[int]string{1: "true"}, "type_groups": map[int]string{1: "default"},
 	}, &site)
 	assert.Equal(t, "********", site.PasswordMasked, "a password is never partly shown")
 
@@ -448,8 +474,7 @@ func TestCompatEndpointsScopedToOwner(t *testing.T) {
 	e := setupPushTest(t)
 	_, srv := newPushFakeSite(t, "newapi")
 	siteId := e.createSite("主站 A", constant.SiteTypeNewAPI, srv, []int{1}, nil, constant.StatusEnabled)
-	e.mustCall(http.MethodPost, "/api/site/"+strconv.Itoa(siteId)+"/template", e.admin,
-		map[string]any{"name": "OpenAI 模板", "channel_type": 1, "models": "tpl-model", "group": "tpl-grp"}, nil)
+	require.True(t, e.setTemplate(siteId, 1, map[string]any{"models": "tpl-model,tpl-*", "group": "tpl-grp"}).Success)
 	e.createChannel(e.acme, map[string]any{"type": 1, "name": "acme-oai", "key": "sk-acme-key-00001", "models": "acme-model", "group": "acme-grp"})
 	e.createChannel(e.bob, map[string]any{"type": 1, "name": "bob-oai", "key": "sk-bob-key-000001", "models": "bob-model", "group": "bob-grp,vip"})
 
@@ -483,11 +508,11 @@ func TestCompatEndpointsScopedToOwner(t *testing.T) {
 		return out
 	}
 	assert.ElementsMatch(t, []string{"acme-model"}, modelIds(e.acme), "suppliers see neither other suppliers' nor template models")
-	assert.ElementsMatch(t, []string{"default", "acme-grp"}, groups(e.acme))
+	assert.ElementsMatch(t, []string{"default"}, groups(e.acme), "channels carry no group any more (the template decides it)")
 	assert.ElementsMatch(t, []string{"bob-model"}, modelIds(e.bob))
-	assert.ElementsMatch(t, []string{"default", "bob-grp", "vip"}, groups(e.bob))
+	assert.ElementsMatch(t, []string{"default"}, groups(e.bob))
 	assert.ElementsMatch(t, []string{"acme-model", "bob-model", "tpl-model"}, modelIds(e.admin))
-	assert.ElementsMatch(t, []string{"default", "acme-grp", "bob-grp", "vip", "tpl-grp"}, groups(e.admin))
+	assert.ElementsMatch(t, []string{"default", "tpl-grp"}, groups(e.admin))
 }
 
 // Testing a draft (unsaved address or credential) reports the result but leaves the saved site's
@@ -519,4 +544,134 @@ func TestSiteDraftTestKeepsSavedStatus(t *testing.T) {
 	resp = e.call(http.MethodPost, testPath, e.admin, map[string]any{"type": constant.SiteTypeNewAPI, "auth_type": "api_key", "base_url": srv.URL, "credential_user_id": pushFakeUserID}, nil)
 	assert.True(t, resp.Success, resp.Message)
 	assert.Equal(t, "ok", connStatus())
+}
+
+// Template rules: the supplier only fills type / name / key / base_url / models / tag / remark; the
+// site template decides group (required) and every other pushed field; the pushed models are the
+// supplier's models ∩ the site's accepted list, and an empty intersection or a missing group skips
+// the site exactly like a Base URL rule mismatch.
+func TestTemplateRules(t *testing.T) {
+	e := setupPushTest(t)
+	fakeA, srvA := newPushFakeSite(t, "newapi")
+	fakeD, srvD := newPushFakeSite(t, "mangoglow")
+
+	// a group is required for every accepted type
+	resp := e.call(http.MethodPost, "/api/site/", e.admin, map[string]any{
+		"name": "无分组", "type": constant.SiteTypeNewAPI, "base_url": srvA.URL, "auth_type": "api_key",
+		"credential": pushFakeAPIKey, "credential_user_id": pushFakeUserID, "channel_types": []int{1}, "type_groups": map[int]string{1: " , "},
+	}, nil)
+	assert.False(t, resp.Success)
+	assert.Contains(t, resp.Message, "分组")
+
+	siteA := e.createSite("主站 A", constant.SiteTypeNewAPI, srvA, []int{1}, nil, constant.StatusEnabled)
+	siteD := e.createSite("合作站 D", constant.SiteTypeMangoglow, srvD, []int{1}, nil, constant.StatusEnabled)
+	e.mustCall(http.MethodPut, "/api/site/", e.admin, map[string]any{"id": siteA, "type_groups": map[int]string{1: "vip, svip"}}, nil)
+	assert.False(t, e.setTemplate(siteA, 1, map[string]any{"models": "gpt-*-mini"}).Success, "* only at the end")
+	assert.False(t, e.setTemplate(siteA, 1, map[string]any{"group": ""}).Success, "a template needs a group")
+	require.True(t, e.setTemplate(siteA, 1, map[string]any{"models": "gpt-4o-*, o1", "group": "vip,svip", "priority": 7, "model_mapping": `{"o1":"o1-2024"}`}).Success)
+	require.True(t, e.setTemplate(siteD, 1, map[string]any{"models": "gpt-4o-*"}).Success)
+	var siteView push.SiteView
+	e.mustCall(http.MethodGet, "/api/site/"+strconv.Itoa(siteA), e.admin, nil, &siteView)
+	require.Len(t, siteView.Templates, 1)
+	assert.False(t, e.call(http.MethodDelete, "/api/site/"+strconv.Itoa(siteA)+"/template/"+strconv.Itoa(siteView.Templates[0].Id), e.admin, nil, nil).Success,
+		"a template lives as long as its accepted type")
+
+	// models are required (HTTP 400)
+	assert.Equal(t, http.StatusBadRequest, e.status(http.MethodPost, "/api/channel", e.acme,
+		map[string]any{"mode": "single", "channel": map[string]any{"type": 1, "name": "x", "key": "sk-x-0000000001", "models": " , "}}))
+
+	// the preview shows the intersection, the group or the skip reason per site
+	var plan []push.PlanItem
+	e.mustCall(http.MethodGet, "/api/channel/push_preview?type=1&models=o1,gpt-4o-mini,claude", e.acme, nil, &plan)
+	require.Len(t, plan, 2)
+	byPlan := map[int]push.PlanItem{}
+	for _, p := range plan {
+		byPlan[p.SiteId] = p
+	}
+	assert.True(t, byPlan[siteA].Eligible)
+	assert.Equal(t, []string{"o1", "gpt-4o-mini"}, byPlan[siteA].Models)
+	assert.Equal(t, "vip,svip", byPlan[siteA].Group)
+	assert.Equal(t, []string{"gpt-4o-mini"}, byPlan[siteD].Models)
+	e.mustCall(http.MethodGet, "/api/channel/push_preview?type=1&models=claude", e.acme, nil, &plan)
+	for _, p := range plan {
+		assert.False(t, p.Eligible)
+		assert.Equal(t, push.ReasonNoAcceptedModels, p.Reason)
+	}
+
+	// group / priority / mapping sent by a client are ignored; the template decides them
+	chId := e.createChannel(e.acme, map[string]any{"type": 1, "name": "acme-oai", "key": "sk-acme-secret-0001",
+		"models": "o1,gpt-4o-mini,claude,o1", "group": "supplier-grp", "priority": 99, "model_mapping": `{"x":"y"}`})
+	stored := &model.Channel{}
+	require.NoError(t, model.DB.First(stored, chId).Error)
+	assert.Equal(t, "o1,gpt-4o-mini,claude", stored.Models)
+	assert.Empty(t, stored.Group)
+	assert.Nil(t, stored.Priority)
+	recA := e.record(e.acme, chId, siteA)
+	require.Equal(t, constant.PushStatusPushed, recA.Status, recA.Reason)
+	remoteA := fakeA.Channel(remoteId(recA))
+	assert.Equal(t, "o1,gpt-4o-mini", remoteA["models"], "supplier models ∩ accepted list, supplier order")
+	assert.Equal(t, "vip,svip", remoteA["group"])
+	assert.EqualValues(t, 7, remoteA["priority"])
+	assert.Equal(t, `{"o1":"o1-2024"}`, remoteA["model_mapping"], "the template mapping is pushed as is")
+	value, source := fieldSource(recA, "models")
+	assert.Equal(t, [2]string{"o1,gpt-4o-mini", "intersect"}, [2]string{value, source})
+	value, source = fieldSource(recA, "priority")
+	assert.Equal(t, [2]string{"7", "template"}, [2]string{value, source})
+	recD := e.record(e.acme, chId, siteD)
+	require.Equal(t, constant.PushStatusPushed, recD.Status, recD.Reason)
+	assert.Equal(t, "gpt-4o-mini", fakeD.Channel(remoteId(recD))["models"])
+	assert.Equal(t, "default", fakeD.Channel(remoteId(recD))["group"])
+
+	// values left on the channel by older versions are ignored when pushing
+	require.NoError(t, model.DB.Model(&model.Channel{}).Where("id = ?", chId).Updates(map[string]any{"group": "legacy", "priority": 99}).Error)
+	e.mustCall(http.MethodPut, "/api/channel/", e.acme, map[string]any{"id": chId, "name": "acme-oai-2"}, nil)
+	assert.Equal(t, "vip,svip", fakeA.Channel(remoteId(recA))["group"])
+	assert.EqualValues(t, 7, fakeA.Channel(remoteId(recA))["priority"])
+	assert.Equal(t, "acme-oai-2", fakeA.Channel(remoteId(recA))["name"])
+	assert.Equal(t, http.StatusBadRequest, e.status(http.MethodPut, "/api/channel/", e.acme, map[string]any{"id": chId, "models": ""}))
+
+	// the admin narrows the accepted list: no accepted model left → remote removed (archived on D)
+	require.True(t, e.setTemplate(siteA, 1, map[string]any{"models": "gemini-*"}).Success)
+	require.True(t, e.setTemplate(siteD, 1, map[string]any{"models": "gemini-*"}).Success)
+	push.Default.Flush()
+	skippedA := e.record(e.acme, chId, siteA)
+	assert.Equal(t, constant.PushStatusSkipped, skippedA.Status)
+	assert.Equal(t, push.ReasonNoAcceptedModels, skippedA.Reason)
+	assert.Nil(t, fakeA.Channel(remoteId(recA)), "new-api: remote channel deleted")
+	skippedD := e.record(e.acme, chId, siteD)
+	assert.Equal(t, constant.PushStatusSkipped, skippedD.Status)
+	assert.Equal(t, push.ReasonNoAcceptedModels, skippedD.Reason)
+	assert.Equal(t, remoteId(recD), remoteId(skippedD), "archive-only site keeps the remote ID")
+	assert.EqualValues(t, siteadapter.RemoteStatusArchived, fakeD.Channel(remoteId(recD))["status"])
+
+	// the supplier adds an accepted model: pushed again (A re-created, D restored with the same ID)
+	e.mustCall(http.MethodPut, "/api/channel/", e.acme, map[string]any{"id": chId, "models": "claude,gemini-pro"}, nil)
+	recA = e.record(e.acme, chId, siteA)
+	require.Equal(t, constant.PushStatusPushed, recA.Status, recA.Reason)
+	assert.Equal(t, "gemini-pro", fakeA.Channel(remoteId(recA))["models"])
+	restored := e.record(e.acme, chId, siteD)
+	require.Equal(t, constant.PushStatusPushed, restored.Status, restored.Reason)
+	assert.Equal(t, remoteId(recD), remoteId(restored))
+	assert.EqualValues(t, siteadapter.RemoteStatusEnabled, fakeD.Channel(remoteId(recD))["status"])
+	assert.Len(t, fakeD.ChannelIds(), 1)
+
+	// an accepted type without a group (data from older versions): skipped until the admin sets one
+	require.NoError(t, model.DB.Where("site_id = ?", siteD).Delete(&model.Template{}).Error)
+	require.NoError(t, push.Default.SiteChanged(siteD))
+	push.Default.Flush()
+	noGroup := e.record(e.acme, chId, siteD)
+	assert.Equal(t, constant.PushStatusSkipped, noGroup.Status)
+	assert.Equal(t, push.ReasonNoGroup, noGroup.Reason)
+	assert.EqualValues(t, siteadapter.RemoteStatusArchived, fakeD.Channel(remoteId(recD))["status"])
+	e.mustCall(http.MethodPut, "/api/site/", e.admin, map[string]any{"id": siteD, "type_groups": map[int]string{1: "g2"}}, nil)
+	back := e.record(e.acme, chId, siteD)
+	require.Equal(t, constant.PushStatusPushed, back.Status, back.Reason)
+	assert.Equal(t, "g2", fakeD.Channel(remoteId(recD))["group"])
+	assert.Equal(t, "claude,gemini-pro", fakeD.Channel(remoteId(recD))["models"], "the new template accepts every model")
+
+	// unchecking the type removes its template
+	e.mustCall(http.MethodPut, "/api/site/", e.admin, map[string]any{"id": siteD, "channel_types": []int{}}, nil)
+	var count int64
+	require.NoError(t, model.DB.Model(&model.Template{}).Where("site_id = ?", siteD).Count(&count).Error)
+	assert.Zero(t, count)
 }

@@ -27,6 +27,18 @@ const (
 	ReasonArchiveOnly     = "该站点不支持删除，远程渠道已禁用归档；需要站点管理员在后台硬删除后再重试"
 )
 
+// Skip reasons from the site template (same handling as a Base URL rule mismatch).
+var (
+	ReasonNoGroup          = templatemerge.ErrNoGroup.Error()          // 站点未配置分组
+	ReasonNoAcceptedModels = templatemerge.ErrNoAcceptedModels.Error() // 没有该站点接收的模型
+)
+
+// templateSkip reports whether a merge error means "this site does not take the channel" rather
+// than a push failure.
+func templateSkip(err error) bool {
+	return errors.Is(err, templatemerge.ErrNoGroup) || errors.Is(err, templatemerge.ErrNoAcceptedModels)
+}
+
 // RuleReason is the skip reason for a channel whose base_url does not satisfy the site rule.
 func RuleReason(rule string) string {
 	if strings.TrimSpace(rule) == "" {
@@ -158,15 +170,31 @@ func (e *Engine) reconcile(job Job) error {
 		if ruleErr != nil {
 			reason = "站点规则有误：" + ruleErr.Error()
 		}
-		if remoteActive(rec) {
-			return e.removeRemote(st, job.Trigger, reason)
-		}
-		rec = st.ensureRecord()
-		rec.Status, rec.Reason, rec.PendingSync = constant.PushStatusSkipped, reason, false
-		return saveRecord(rec)
+		return e.skipSite(st, job.Trigger, reason, nil)
 	}
 
-	return e.pushToSite(st, job)
+	merged, tmpl, err := mergeForSite(st.channel, st.site.Id)
+	if templateSkip(err) {
+		// no group configured / no accepted model: like a rule mismatch, the site does not take it
+		return e.skipSite(st, job.Trigger, err.Error(), tmpl)
+	}
+	return e.pushToSite(st, job, merged, tmpl, err)
+}
+
+// skipSite marks the pair skipped; an active remote channel is deleted (archived on sites without
+// delete, keeping the remote ID so it is reused when the channel matches again).
+func (e *Engine) skipSite(st *pairState, trigger string, reason string, tmpl *model.Template) error {
+	rec := st.ensureRecord()
+	rec.TemplateId = 0
+	if tmpl != nil {
+		rec.TemplateId = tmpl.Id
+	}
+	rec.MergedFields = ""
+	if remoteActive(rec) {
+		return e.removeRemote(st, trigger, reason)
+	}
+	rec.Status, rec.Reason, rec.PendingSync = constant.PushStatusSkipped, reason, false
+	return saveRecord(rec)
 }
 
 // payloadHash fingerprints what the remote channel should look like.
@@ -203,10 +231,9 @@ func mergeForSite(ch *model.Channel, siteId int) (*templatemerge.Result, *model.
 	return res, tmpl, err
 }
 
-func (e *Engine) pushToSite(st *pairState, job Job) error {
+func (e *Engine) pushToSite(st *pairState, job Job, merged *templatemerge.Result, tmpl *model.Template, err error) error {
 	rec := st.ensureRecord()
 	ch := st.channel
-	merged, tmpl, err := mergeForSite(ch, st.site.Id)
 	rec.TemplateId = 0
 	if tmpl != nil {
 		rec.TemplateId = tmpl.Id

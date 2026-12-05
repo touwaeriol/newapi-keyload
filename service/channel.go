@@ -9,6 +9,7 @@ import (
 	"github.com/touwaeriol/newapi-keyload/constant"
 	"github.com/touwaeriol/newapi-keyload/model"
 	"github.com/touwaeriol/newapi-keyload/service/push"
+	"github.com/touwaeriol/newapi-keyload/service/templatemerge"
 	"gorm.io/gorm"
 )
 
@@ -19,7 +20,28 @@ var (
 	ErrInvalidStatus     = errors.New("状态只能是启用（1）或禁用（2）")
 	ErrChannelKeyMissing = errors.New("请填写密钥")
 	ErrChannelNameEmpty  = errors.New("请填写渠道名称")
+	// ErrChannelModelsEmpty is answered with HTTP 400 (controller).
+	ErrChannelModelsEmpty = errors.New("请填写模型")
 )
+
+// normalizeModels trims, de-duplicates and joins the models; empty → ErrChannelModelsEmpty.
+func normalizeModels(raw string) (string, error) {
+	models := templatemerge.SplitList(raw)
+	if len(models) == 0 {
+		return "", ErrChannelModelsEmpty
+	}
+	return strings.Join(models, ","), nil
+}
+
+// clearTemplateFields drops the fields that only site templates decide (group, model mapping,
+// priority, weight, test model, auto disable, status code mapping, overrides, advanced settings):
+// they are no longer part of the channel form and are ignored if a client still sends them.
+func clearTemplateFields(ch *model.Channel) {
+	ch.Group = ""
+	ch.ModelMapping, ch.Priority, ch.Weight, ch.TestModel, ch.AutoBan = nil, nil, nil, nil, nil
+	ch.StatusCodeMapping, ch.ParamOverride, ch.HeaderOverride, ch.Setting = nil, nil, nil, nil
+	ch.OtherSettings = ""
+}
 
 // ChannelListQuery mirrors new-api's GET /api/channel/ and /api/channel/search parameters.
 type ChannelListQuery struct {
@@ -159,7 +181,13 @@ func CreateChannels(req AddChannelRequest, ownerId int) ([]model.Channel, error)
 	if len(keys) == 0 {
 		return nil, ErrChannelKeyMissing
 	}
+	models, err := normalizeModels(src.Models)
+	if err != nil {
+		return nil, err
+	}
 	base := *src
+	base.Models = models
+	clearTemplateFields(&base)
 	base.Id = 0
 	base.OwnerId = ownerId
 	base.CreatedTime = common.GetTimestamp()
@@ -211,14 +239,11 @@ func CreateChannels(req AddChannelRequest, ownerId int) ([]model.Channel, error)
 	return channels, nil
 }
 
-// channelEditableFields are the JSON fields PUT /api/channel/ may change (column name = JSON name
-// except "settings" which maps to the settings column too). Status, owner and delete state are
-// managed elsewhere; used_quota / balance are server-managed.
-var channelEditableFields = []string{
-	"type", "openai_organization", "test_model", "name", "weight", "base_url", "other", "models", "group",
-	"model_mapping", "status_code_mapping", "priority", "auto_ban", "tag", "setting", "param_override",
-	"header_override", "remark", "settings",
-}
+// channelEditableFields are the JSON fields PUT /api/channel/ may change: the supplier form (type,
+// name, base_url, models, tag, remark) plus the type-specific connection fields (other,
+// openai_organization). Fields decided by site templates are ignored. Status, owner and delete
+// state are managed elsewhere; used_quota / balance are server-managed.
+var channelEditableFields = []string{"type", "openai_organization", "name", "base_url", "other", "models", "tag", "remark"}
 
 // ChannelPatch is the PUT /api/channel/ body: a channel plus new-api's multi-key options.
 type ChannelPatch struct {
@@ -247,40 +272,22 @@ func UpdateChannel(scope func(*gorm.DB) *gorm.DB, patch ChannelPatch, present ma
 			ch.Type = src.Type
 		case "openai_organization":
 			ch.OpenAIOrganization = src.OpenAIOrganization
-		case "test_model":
-			ch.TestModel = src.TestModel
 		case "name":
 			ch.Name = src.Name
-		case "weight":
-			ch.Weight = src.Weight
 		case "base_url":
 			ch.BaseURL = src.BaseURL
 		case "other":
 			ch.Other = src.Other
 		case "models":
-			ch.Models = src.Models
-		case "group":
-			ch.Group = src.Group
-		case "model_mapping":
-			ch.ModelMapping = src.ModelMapping
-		case "status_code_mapping":
-			ch.StatusCodeMapping = src.StatusCodeMapping
-		case "priority":
-			ch.Priority = src.Priority
-		case "auto_ban":
-			ch.AutoBan = src.AutoBan
+			models, err := normalizeModels(src.Models)
+			if err != nil {
+				return nil, err
+			}
+			ch.Models = models
 		case "tag":
 			ch.Tag = src.Tag
-		case "setting":
-			ch.Setting = src.Setting
-		case "param_override":
-			ch.ParamOverride = src.ParamOverride
-		case "header_override":
-			ch.HeaderOverride = src.HeaderOverride
 		case "remark":
 			ch.Remark = src.Remark
-		case "settings":
-			ch.OtherSettings = src.OtherSettings
 		}
 	}
 	if ch.Type <= 0 || strings.TrimSpace(ch.Name) == "" {

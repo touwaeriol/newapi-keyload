@@ -13,6 +13,7 @@ import (
 	"github.com/touwaeriol/newapi-keyload/service/baseurlrule"
 	"github.com/touwaeriol/newapi-keyload/service/push"
 	"github.com/touwaeriol/newapi-keyload/service/siteadapter"
+	"github.com/touwaeriol/newapi-keyload/service/templatemerge"
 	"gorm.io/gorm"
 )
 
@@ -21,6 +22,8 @@ var (
 	ErrTemplateNotFound   = errors.New("模板不存在")
 	ErrTemplateDuplicated = errors.New("该渠道类型已有模板，每种类型只能有一个模板，请直接编辑")
 	ErrTemplateTypeNotIn  = errors.New("站点不接收该渠道类型，请先在「可接收渠道类型」里勾选")
+	ErrTemplateGroupEmpty = errors.New("请为模板选择分组")
+	ErrTemplateBound      = errors.New("模板随可接收类型存在，取消勾选该类型即可删除")
 )
 
 // SiteInput is the POST / PUT /api/site/ body. On update only the JSON keys present are applied;
@@ -41,6 +44,10 @@ type SiteInput struct {
 	Config           string         `json:"config"`
 	ChannelTypes     []int          `json:"channel_types"`
 	TypeRules        map[int]string `json:"type_rules"`
+	// TypeGroups sets the template group(s) (comma separated) of accepted types; every accepted
+	// type must have a group. TypeTemplateNames names templates created for newly accepted types.
+	TypeGroups        map[int]string `json:"type_groups"`
+	TypeTemplateNames map[int]string `json:"type_template_names"`
 }
 
 func validSiteType(t string) bool {
@@ -114,7 +121,71 @@ func validateTypeRules(types []int, rules map[int]string) error {
 }
 
 // replaceSiteTypes stores exactly the given accepted types with their rules.
-func replaceSiteTypes(tx *gorm.DB, siteId int, types []int, rules map[int]string) error {
+func replaceSiteTypes(tx *gorm.DB, siteId int, types []int, rules map[int]string, groups map[int]string, names map[int]string) error {
+	if err := replaceSiteTypeRules(tx, siteId, types, rules); err != nil {
+		return err
+	}
+	return syncTypeTemplates(tx, siteId, types, groups, names)
+}
+
+// syncTypeTemplates keeps exactly one template per accepted type: templates of types no longer
+// accepted are removed, groups[type] replaces the template group, a newly accepted type gets a
+// template. Every accepted type must end up with a group.
+func syncTypeTemplates(tx *gorm.DB, siteId int, types []int, groups map[int]string, names map[int]string) error {
+	var existing []model.Template
+	if err := tx.Where("site_id = ?", siteId).Find(&existing).Error; err != nil {
+		return err
+	}
+	accepted := make(map[int]struct{}, len(types))
+	for _, t := range types {
+		accepted[t] = struct{}{}
+	}
+	byType := make(map[int]*model.Template, len(existing))
+	for i := range existing {
+		t := &existing[i]
+		if _, ok := accepted[t.ChannelType]; !ok {
+			if err := tx.Delete(t).Error; err != nil {
+				return err
+			}
+			continue
+		}
+		byType[t.ChannelType] = t
+	}
+	now := common.GetTimestamp()
+	for ct := range accepted {
+		tmpl, found := byType[ct]
+		fields := push.TemplateFields{}
+		if found && tmpl.Attributes != "" {
+			if err := common.UnmarshalJsonStr(tmpl.Attributes, &fields); err != nil {
+				return err
+			}
+		}
+		if g, given := groups[ct]; given {
+			fields.Group = strings.Join(templatemerge.SplitList(g), ",")
+		}
+		if fields.Group == "" {
+			return fmt.Errorf("请为每个可接收类型选择分组（渠道类型 %d 没有分组）", ct)
+		}
+		if !found {
+			name := strings.TrimSpace(names[ct])
+			if name == "" {
+				name = fmt.Sprintf("渠道类型 %d 模板", ct)
+			}
+			tmpl = &model.Template{SiteId: siteId, ChannelType: ct, Name: name, CreatedTime: now}
+		}
+		attrs, err := push.EncodeTemplateFields(fields)
+		if err != nil {
+			return err
+		}
+		tmpl.Attributes, tmpl.UpdatedTime = attrs, now
+		if err := tx.Save(tmpl).Error; err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func replaceSiteTypeRules(tx *gorm.DB, siteId int, types []int, rules map[int]string) error {
 	if err := tx.Where("site_id = ?", siteId).Delete(&model.SiteChannelType{}).Error; err != nil {
 		return err
 	}
@@ -166,7 +237,7 @@ func CreateSite(in SiteInput, userId int) (*model.Site, error) {
 		if err := tx.Create(site).Error; err != nil {
 			return err
 		}
-		return replaceSiteTypes(tx, site.Id, in.ChannelTypes, in.TypeRules)
+		return replaceSiteTypes(tx, site.Id, in.ChannelTypes, in.TypeRules, in.TypeGroups, in.TypeTemplateNames)
 	})
 	if err != nil {
 		return nil, err
@@ -230,13 +301,23 @@ func UpdateSite(in SiteInput, present map[string]any) (*model.Site, error) {
 	if err := validateSite(site); err != nil {
 		return nil, err
 	}
-	typesChanged := has("channel_types") || has("type_rules")
+	typesChanged := has("channel_types") || has("type_rules") || has("type_groups")
 	types := in.ChannelTypes
 	rules := in.TypeRules
 	if typesChanged {
-		if !has("channel_types") { // rules only: keep the accepted types
+		if !has("channel_types") { // rules / groups only: keep the accepted types
 			if err := model.DB.Model(&model.SiteChannelType{}).Where("site_id = ?", site.Id).Pluck("channel_type", &types).Error; err != nil {
 				return nil, err
+			}
+		}
+		if !has("type_rules") { // types / groups only: keep the stored rules
+			var stored []model.SiteChannelType
+			if err := model.DB.Where("site_id = ?", site.Id).Find(&stored).Error; err != nil {
+				return nil, err
+			}
+			rules = make(map[int]string, len(stored))
+			for _, a := range stored {
+				rules[a.ChannelType] = a.BaseURLRule
 			}
 		}
 		if err := validateTypeRules(types, rules); err != nil {
@@ -249,7 +330,7 @@ func UpdateSite(in SiteInput, present map[string]any) (*model.Site, error) {
 			return err
 		}
 		if typesChanged {
-			return replaceSiteTypes(tx, site.Id, types, rules)
+			return replaceSiteTypes(tx, site.Id, types, rules, in.TypeGroups, in.TypeTemplateNames)
 		}
 		return nil
 	})
@@ -360,18 +441,19 @@ func testWithAdapter(site *model.Site) (*siteadapter.ConnectionInfo, error) {
 
 // SaveTemplate creates (id == 0) or updates a template; one per site + channel type.
 func SaveTemplate(siteId int, v push.TemplateView) (*push.TemplateView, error) {
+	tmpl := &model.Template{}
+	if v.Id > 0 {
+		if err := model.DB.Where("id = ? AND site_id = ?", v.Id, siteId).First(tmpl).Error; err != nil {
+			return nil, ErrTemplateNotFound
+		}
+		v.ChannelType = tmpl.ChannelType // a template belongs to its accepted type
+	}
 	var accepted int64
 	if err := model.DB.Model(&model.SiteChannelType{}).Where("site_id = ? AND channel_type = ?", siteId, v.ChannelType).Count(&accepted).Error; err != nil {
 		return nil, err
 	}
 	if accepted == 0 {
 		return nil, ErrTemplateTypeNotIn
-	}
-	tmpl := &model.Template{}
-	if v.Id > 0 {
-		if err := model.DB.Where("id = ? AND site_id = ?", v.Id, siteId).First(tmpl).Error; err != nil {
-			return nil, ErrTemplateNotFound
-		}
 	}
 	var dup int64
 	if err := model.DB.Model(&model.Template{}).Where("site_id = ? AND channel_type = ? AND id <> ?", siteId, v.ChannelType, v.Id).Count(&dup).Error; err != nil {
@@ -380,6 +462,14 @@ func SaveTemplate(siteId int, v push.TemplateView) (*push.TemplateView, error) {
 	if dup > 0 {
 		return nil, ErrTemplateDuplicated
 	}
+	v.Group = strings.Join(templatemerge.SplitList(v.Group), ",")
+	if v.Group == "" {
+		return nil, ErrTemplateGroupEmpty
+	}
+	if err := templatemerge.ValidateAcceptedModels(v.Models); err != nil {
+		return nil, err
+	}
+	v.Models = strings.Join(templatemerge.SplitList(v.Models), ",")
 	attrs, err := push.EncodeTemplateFields(v.TemplateFields)
 	if err != nil {
 		return nil, err
@@ -392,20 +482,25 @@ func SaveTemplate(siteId int, v push.TemplateView) (*push.TemplateView, error) {
 	if err := model.DB.Save(tmpl).Error; err != nil {
 		return nil, err
 	}
+	// the template decides group, accepted models and the other pushed fields: re-evaluate
+	if err := push.Default.SiteChanged(siteId); err != nil {
+		common.SysError("schedule site push: " + err.Error())
+	}
 	out := push.NewTemplateView(tmpl)
 	return &out, nil
 }
 
-// DeleteTemplate removes a template; pushed remote channels keep their fields.
+// DeleteTemplate is refused: a template exists exactly as long as its accepted type (it holds the
+// required group); unchecking the type removes it.
 func DeleteTemplate(siteId, id int) error {
-	res := model.DB.Where("id = ? AND site_id = ?", id, siteId).Delete(&model.Template{})
-	if res.Error != nil {
-		return res.Error
+	var n int64
+	if err := model.DB.Model(&model.Template{}).Where("id = ? AND site_id = ?", id, siteId).Count(&n).Error; err != nil {
+		return err
 	}
-	if res.RowsAffected == 0 {
+	if n == 0 {
 		return ErrTemplateNotFound
 	}
-	return nil
+	return ErrTemplateBound
 }
 
 // AllTemplates lists every template (used by the channel drawer's push preview).
