@@ -1,0 +1,69 @@
+/*
+Copyright (C) 2023-2026 QuantumNous
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as
+published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+For commercial licensing, please contact support@quantumnous.com
+*/
+import {
+  Activity,
+  FileText,
+  Radio,
+  Server,
+  Settings,
+  User,
+  Users,
+} from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+
+import type { SidebarData } from '@/components/layout/types'
+
+/**
+ * KeyDispatch navigation.
+ * - supplier: 概括 / 渠道 / 使用日志 / 个人资料
+ * - admin: + 用户管理 / 站点管理 / 系统设置 (group id 'admin' is filtered by role in use-sidebar-view)
+ *   Admins are a superset of suppliers: they also own channels and see every user's channels.
+ */
+export function useSidebarData(): SidebarData {
+  const { t } = useTranslation()
+
+  return {
+    navGroups: [
+      {
+        id: 'general',
+        title: t('General'),
+        items: [
+          { title: t('Summary'), url: '/dashboard/overview', activeUrls: ['/dashboard'], icon: Activity },
+          { title: t('Channels'), url: '/channels', icon: Radio },
+          { title: t('Usage Logs'), url: '/usage-logs/push', activeUrls: ['/usage-logs'], icon: FileText },
+        ],
+      },
+      {
+        id: 'personal',
+        title: t('Personal'),
+        items: [{ title: t('Profile'), url: '/profile', icon: User }],
+      },
+      {
+        id: 'admin',
+        title: t('Admin'),
+        items: [
+          { title: t('User management'), url: '/users', icon: Users },
+          { title: t('Site management'), url: '/sites', activeUrls: ['/sites'], icon: Server },
+          // the only new-api admin entry kept
+          { title: t('System Settings'), url: '/system-settings/site', activeUrls: ['/system-settings'], icon: Settings },
+        ],
+      },
+    ],
+  }
+}

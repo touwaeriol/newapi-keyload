@@ -1,0 +1,42 @@
+# Route permissions for logged-in users. A route behind middleware.Authorize() that matches no line
+# here is denied (403) for everyone, so every new authenticated route needs a policy line.
+# Columns: role, path pattern (casbin keyMatch2: ":id" one segment, "*" any suffix), method regex.
+# Data ownership (suppliers only see their own channels / logs) is enforced in queries, see model.ScopeOwnedBy.
+
+g, admin, supplier
+
+# ---- supplier (and admin) ----
+p, supplier, /api/user/self, ^(GET|PUT)$
+p, supplier, /api/user/2fa/status, ^GET$
+p, supplier, /api/user/passkey, ^GET$
+p, supplier, /api/group/, ^GET$
+p, supplier, /api/prefill_group, ^GET$
+p, supplier, /api/channel, ^(GET|POST|PUT)$
+p, supplier, /api/channel/, ^(GET|POST|PUT)$
+p, supplier, /api/channel/search, ^GET$
+p, supplier, /api/channel/models, ^GET$
+p, supplier, /api/channel/ops, ^GET$
+p, supplier, /api/channel/kd_meta, ^GET$
+p, supplier, /api/channel/push_preview, ^GET$
+p, supplier, /api/channel/status/batch, ^POST$
+p, supplier, /api/channel/batch, ^POST$
+p, supplier, /api/channel/batch/tag, ^POST$
+p, supplier, /api/channel/:id, ^(GET|DELETE)$
+p, supplier, /api/channel/:id/status, ^POST$
+p, supplier, /api/channel/:id/push, ^POST$
+p, supplier, /api/channel/:id/kd_delete/:step, ^POST$
+p, supplier, /api/push_log/, ^GET$
+p, supplier, /api/kd/overview, ^GET$
+p, supplier, /api/kd/site_names, ^GET$
+
+# ---- admin only ----
+p, admin, /api/user/, ^(GET|POST|PUT)$
+p, admin, /api/user/search, ^GET$
+p, admin, /api/user/manage, ^POST$
+p, admin, /api/user/:id, ^(GET|DELETE)$
+p, admin, /api/user/:id/, ^DELETE$
+p, admin, /api/option/, ^(GET|PUT)$
+p, admin, /api/authz/catalog, ^GET$
+p, admin, /api/channel/:id/push/:siteId, ^DELETE$
+p, admin, /api/site/, ^(GET|POST|PUT)$
+p, admin, /api/site/*, ^(GET|POST|PUT|DELETE)$

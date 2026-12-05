@@ -1,0 +1,545 @@
+{
+  "_comment": "Shared cases for the base_url rule language, run by service/baseurlrule (Go) and web/src/features/kd/__tests__/base-url-rule.test.ts. For invalid rules, 'error_key' / 'error_params' are the frontend i18n issue and 'error' is the Go message, which must equal the zh.json translation of that issue (the frontend test checks this). Otherwise every check gives the expected match result.",
+  "cases": [
+    {
+      "name": "empty rule falls back to base_url == null",
+      "rule": "",
+      "checks": [
+        {
+          "base_url": null,
+          "ok": true
+        },
+        {
+          "base_url": "",
+          "ok": true
+        },
+        {
+          "base_url": "   ",
+          "ok": true
+        },
+        {
+          "base_url": "https://api.openai.com",
+          "ok": false
+        }
+      ]
+    },
+    {
+      "name": "whitespace-only rule falls back to the default",
+      "rule": "   ",
+      "checks": [
+        {
+          "base_url": null,
+          "ok": true
+        },
+        {
+          "base_url": "https://x.example",
+          "ok": false
+        }
+      ]
+    },
+    {
+      "name": "== null treats blank and slash-only as empty",
+      "rule": "base_url == null",
+      "checks": [
+        {
+          "base_url": null,
+          "ok": true
+        },
+        {
+          "base_url": " \t",
+          "ok": true
+        },
+        {
+          "base_url": "/",
+          "ok": true
+        },
+        {
+          "base_url": "https://relay.example",
+          "ok": false
+        }
+      ]
+    },
+    {
+      "name": "!= null",
+      "rule": "base_url != null",
+      "checks": [
+        {
+          "base_url": null,
+          "ok": false
+        },
+        {
+          "base_url": "https://relay.example",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "name": "== string normalises both sides",
+      "rule": "base_url == \"https://api.openai.com/\"",
+      "checks": [
+        {
+          "base_url": "https://api.openai.com",
+          "ok": true
+        },
+        {
+          "base_url": "  https://api.openai.com//  ",
+          "ok": true
+        },
+        {
+          "base_url": "https://api.openai.com/v1",
+          "ok": false
+        },
+        {
+          "base_url": null,
+          "ok": false
+        }
+      ]
+    },
+    {
+      "name": "!= string is true for empty",
+      "rule": "base_url != \"https://api.openai.com\"",
+      "checks": [
+        {
+          "base_url": "https://api.openai.com/",
+          "ok": false
+        },
+        {
+          "base_url": "https://other.example",
+          "ok": true
+        },
+        {
+          "base_url": null,
+          "ok": true
+        }
+      ]
+    },
+    {
+      "name": "== empty string behaves like == null",
+      "rule": "base_url == \"\"",
+      "checks": [
+        {
+          "base_url": null,
+          "ok": true
+        },
+        {
+          "base_url": "https://a.example",
+          "ok": false
+        }
+      ]
+    },
+    {
+      "name": "in list",
+      "rule": "base_url in [\"https://api.openai.com\", \"https://api.anthropic.com/\"]",
+      "checks": [
+        {
+          "base_url": "https://api.anthropic.com",
+          "ok": true
+        },
+        {
+          "base_url": "https://api.openai.com/",
+          "ok": true
+        },
+        {
+          "base_url": "https://other.example",
+          "ok": false
+        },
+        {
+          "base_url": null,
+          "ok": false
+        }
+      ]
+    },
+    {
+      "name": "not in list is true for empty",
+      "rule": "base_url not in [\"https://bad.example\"]",
+      "checks": [
+        {
+          "base_url": "https://bad.example/",
+          "ok": false
+        },
+        {
+          "base_url": "https://good.example",
+          "ok": true
+        },
+        {
+          "base_url": null,
+          "ok": true
+        }
+      ]
+    },
+    {
+      "name": "matches regex with escapes",
+      "rule": "base_url matches \"^https://relay\\.[a-z0-9-]+\\.example$\"",
+      "checks": [
+        {
+          "base_url": "https://relay.acme-1.example",
+          "ok": true
+        },
+        {
+          "base_url": "https://relay.acme.example/",
+          "ok": true
+        },
+        {
+          "base_url": "https://relayXacme.example",
+          "ok": false
+        },
+        {
+          "base_url": "http://relay.acme.example",
+          "ok": false
+        },
+        {
+          "base_url": null,
+          "ok": false
+        }
+      ]
+    },
+    {
+      "name": "matches is a search, not a full match",
+      "rule": "base_url matches \"example\"",
+      "checks": [
+        {
+          "base_url": "https://a.example.com",
+          "ok": true
+        },
+        {
+          "base_url": "https://a.test",
+          "ok": false
+        }
+      ]
+    },
+    {
+      "name": "matches supports JavaScript lookahead",
+      "rule": "base_url matches \"^https://(?!internal\\.)[a-z.]+$\"",
+      "checks": [
+        {
+          "base_url": "https://public.example",
+          "ok": true
+        },
+        {
+          "base_url": "https://internal.example",
+          "ok": false
+        }
+      ]
+    },
+    {
+      "name": "escaped quote inside string",
+      "rule": "base_url == \"a\\\"b\"",
+      "checks": [
+        {
+          "base_url": "a\"b",
+          "ok": true
+        },
+        {
+          "base_url": "ab",
+          "ok": false
+        }
+      ]
+    },
+    {
+      "name": "true means no restriction",
+      "rule": "true",
+      "checks": [
+        {
+          "base_url": null,
+          "ok": true
+        },
+        {
+          "base_url": "https://anything.example",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "name": "&& binds tighter than ||",
+      "rule": "base_url == null || base_url matches \"^https://\" && base_url != \"https://blocked.example\"",
+      "checks": [
+        {
+          "base_url": null,
+          "ok": true
+        },
+        {
+          "base_url": "https://ok.example",
+          "ok": true
+        },
+        {
+          "base_url": "https://blocked.example",
+          "ok": false
+        },
+        {
+          "base_url": "http://plain.example",
+          "ok": false
+        }
+      ]
+    },
+    {
+      "name": "design-notes example",
+      "rule": "base_url == null || base_url matches \"^https://relay\\.[a-z0-9-]+\\.example$\"",
+      "checks": [
+        {
+          "base_url": null,
+          "ok": true
+        },
+        {
+          "base_url": "https://relay.acme.example",
+          "ok": true
+        },
+        {
+          "base_url": "https://api.openai.com",
+          "ok": false
+        }
+      ]
+    },
+    {
+      "name": "chained &&",
+      "rule": "base_url != null && base_url matches \"^https://\" && base_url not in [\"https://x.example\"]",
+      "checks": [
+        {
+          "base_url": "https://y.example",
+          "ok": true
+        },
+        {
+          "base_url": "https://x.example",
+          "ok": false
+        },
+        {
+          "base_url": null,
+          "ok": false
+        }
+      ]
+    },
+    {
+      "name": "unterminated string",
+      "rule": "base_url == \"abc",
+      "error": "字符串缺少结束引号",
+      "error_key": "String is missing its closing quote"
+    },
+    {
+      "name": "unknown character",
+      "rule": "base_url == (null)",
+      "error": "无法识别的字符「(」",
+      "error_key": "Unrecognized character \"{{char}}\"",
+      "error_params": {
+        "char": "("
+      }
+    },
+    {
+      "name": "single = is not an operator",
+      "rule": "base_url = null",
+      "error": "无法识别的字符「=」",
+      "error_key": "Unrecognized character \"{{char}}\"",
+      "error_params": {
+        "char": "="
+      }
+    },
+    {
+      "name": "condition must start with base_url",
+      "rule": "url == null",
+      "error": "条件必须以 base_url 开头",
+      "error_key": "A condition must start with base_url"
+    },
+    {
+      "name": "string cannot start a condition",
+      "rule": "\"base_url\" == null",
+      "error": "条件必须以 base_url 开头",
+      "error_key": "A condition must start with base_url"
+    },
+    {
+      "name": "missing operator",
+      "rule": "base_url",
+      "error": "base_url 后面缺少运算符",
+      "error_key": "Missing operator after base_url"
+    },
+    {
+      "name": "missing value",
+      "rule": "base_url ==",
+      "error": "缺少比较值",
+      "error_key": "Missing comparison value"
+    },
+    {
+      "name": "bad comparison value",
+      "rule": "base_url == foo",
+      "error": "比较值应为 null 或带引号的字符串",
+      "error_key": "The comparison value must be null or a quoted string"
+    },
+    {
+      "name": "true is not a comparison value",
+      "rule": "base_url == true",
+      "error": "比较值应为 null 或带引号的字符串",
+      "error_key": "The comparison value must be null or a quoted string"
+    },
+    {
+      "name": "unsupported operator",
+      "rule": "base_url contains \"x\"",
+      "error": "不支持的运算符「contains」",
+      "error_key": "Unsupported operator \"{{op}}\"",
+      "error_params": {
+        "op": "contains"
+      }
+    },
+    {
+      "name": "not without in",
+      "rule": "base_url not [\"a\"]",
+      "error": "此处应为 in",
+      "error_key": "Expected \"{{token}}\" here",
+      "error_params": {
+        "token": "in"
+      }
+    },
+    {
+      "name": "in without list",
+      "rule": "base_url in \"a\"",
+      "error": "此处应为 [",
+      "error_key": "Expected \"{{token}}\" here",
+      "error_params": {
+        "token": "["
+      }
+    },
+    {
+      "name": "empty list",
+      "rule": "base_url in []",
+      "error": "此处应为带引号的字符串",
+      "error_key": "Expected a quoted string here"
+    },
+    {
+      "name": "unclosed list",
+      "rule": "base_url in [\"a\"",
+      "error": "此处应为 ]",
+      "error_key": "Expected \"{{token}}\" here",
+      "error_params": {
+        "token": "]"
+      }
+    },
+    {
+      "name": "list items need commas",
+      "rule": "base_url in [\"a\" \"b\"]",
+      "error": "此处应为 ]",
+      "error_key": "Expected \"{{token}}\" here",
+      "error_params": {
+        "token": "]"
+      }
+    },
+    {
+      "name": "string comma is not a separator",
+      "rule": "base_url in [\"a\" \",\" \"b\"]",
+      "error": "此处应为 ]",
+      "error_key": "Expected \"{{token}}\" here",
+      "error_params": {
+        "token": "]"
+      }
+    },
+    {
+      "name": "matches needs a string",
+      "rule": "base_url matches null",
+      "error": "此处应为带引号的字符串",
+      "error_key": "Expected a quoted string here"
+    },
+    {
+      "name": "invalid regex",
+      "rule": "base_url matches \"[a-\"",
+      "error": "正则表达式无效：[a-",
+      "error_key": "Invalid regular expression: {{pattern}}",
+      "error_params": {
+        "pattern": "[a-"
+      }
+    },
+    {
+      "name": "dangling ||",
+      "rule": "base_url == null ||",
+      "error": "表达式不完整",
+      "error_key": "Incomplete expression"
+    },
+    {
+      "name": "dangling &&",
+      "rule": "true &&",
+      "error": "表达式不完整",
+      "error_key": "Incomplete expression"
+    },
+    {
+      "name": "parentheses are not supported",
+      "rule": "(base_url == null)",
+      "error": "无法识别的字符「(」",
+      "error_key": "Unrecognized character \"{{char}}\"",
+      "error_params": {
+        "char": "("
+      }
+    },
+    {
+      "name": "trailing content",
+      "rule": "base_url == null true",
+      "error": "多余的内容「true」",
+      "error_key": "Unexpected content \"{{token}}\"",
+      "error_params": {
+        "token": "true"
+      }
+    },
+    {
+      "name": "string && is not an operator",
+      "rule": "true \"&&\" true",
+      "error": "多余的内容「&&」",
+      "error_key": "Unexpected content \"{{token}}\"",
+      "error_params": {
+        "token": "&&"
+      }
+    },
+    {
+      "name": "&& groups before || (a && b cannot both hold)",
+      "rule": "base_url == null || base_url == \"https://a.example\" && base_url == \"https://b.example\"",
+      "checks": [
+        {
+          "base_url": "https://a.example",
+          "ok": false
+        },
+        {
+          "base_url": null,
+          "ok": true
+        }
+      ]
+    },
+    {
+      "name": "true matches any value",
+      "rule": "true",
+      "checks": [
+        {
+          "base_url": "anything",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "name": "~= is not an operator",
+      "rule": "base_url ~= null",
+      "error": "无法识别的字符「~」",
+      "error_key": "Unrecognized character \"{{char}}\"",
+      "error_params": {
+        "char": "~"
+      }
+    },
+    {
+      "name": "unbalanced regex group",
+      "rule": "base_url matches \"(\"",
+      "error": "正则表达式无效：(",
+      "error_key": "Invalid regular expression: {{pattern}}",
+      "error_params": {
+        "pattern": "("
+      }
+    },
+    {
+      "name": "trailing identifier",
+      "rule": "base_url == null extra",
+      "error": "多余的内容「extra」",
+      "error_key": "Unexpected content \"{{token}}\"",
+      "error_params": {
+        "token": "extra"
+      }
+    },
+    {
+      "name": "like is not supported",
+      "rule": "base_url like \"x\"",
+      "error": "不支持的运算符「like」",
+      "error_key": "Unsupported operator \"{{op}}\"",
+      "error_params": {
+        "op": "like"
+      }
+    }
+  ]
+}
