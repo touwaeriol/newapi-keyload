@@ -52,6 +52,13 @@ func GetStatus(c *gin.Context) {
 	})
 }
 
+// GetSetup handles GET /api/setup (public). The reused frontend redirects to its setup wizard
+// when status is false; the platform is initialised from environment variables instead
+// (INITIAL_ADMIN_USERNAME / INITIAL_ADMIN_PASSWORD), so setup is always reported as done.
+func GetSetup(c *gin.Context) {
+	common.ApiSuccess(c, gin.H{"status": true, "root_init": true, "database_type": "postgres"})
+}
+
 // ApiNotFound answers unknown /api routes with JSON instead of the SPA page.
 func ApiNotFound(c *gin.Context) {
 	c.JSON(404, gin.H{"success": false, "message": "API not found: " + c.Request.Method + " " + c.Request.URL.Path})

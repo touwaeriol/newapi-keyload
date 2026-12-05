@@ -37,18 +37,6 @@ type pushEnv struct {
 	siteURLs map[int]string
 }
 
-const (
-	testSiteKey    = "sk-site-admin-key-123456"
-	testSiteUserId = 7
-)
-
-func newFakeSite(t *testing.T, variant string) (*fakesite.Site, *httptest.Server) {
-	site := fakesite.New(fakesite.Config{Variant: variant, APIKey: testSiteKey, UserID: testSiteUserId})
-	srv := httptest.NewServer(site)
-	t.Cleanup(srv.Close)
-	return site, srv
-}
-
 func setupPushTest(t *testing.T) *pushEnv {
 	tc := setupAccountTest(t)
 	for _, table := range []string{"sites", "site_channel_types", "templates", "push_records", "push_logs", "sync_logs"} {
@@ -96,7 +84,7 @@ func (e *pushEnv) createSite(name, siteType string, srv *httptest.Server, types 
 	var site push.SiteView
 	e.mustCall(http.MethodPost, "/api/site/", e.admin, map[string]any{
 		"name": name, "type": siteType, "base_url": srv.URL, "auth_type": "api_key",
-		"credential": testSiteKey, "credential_user_id": testSiteUserId, "sync_interval": 10, "status": status,
+		"credential": pushFakeAPIKey, "credential_user_id": pushFakeUserID, "sync_interval": 10, "status": status,
 		"channel_types": types, "type_rules": rules,
 	}, &site)
 	return site.Id
@@ -148,10 +136,10 @@ func remoteId(p push.PushRecordView) int {
 // archive-only sites and "pending sync" while a site is disabled.
 func TestPushStateMachine(t *testing.T) {
 	e := setupPushTest(t)
-	fakeA, srvA := newFakeSite(t, "newapi")
-	fakeB, srvB := newFakeSite(t, "newapi")
-	_, srvC := newFakeSite(t, "newapi")
-	fakeD, srvD := newFakeSite(t, "mangoglow")
+	fakeA, srvA := newPushFakeSite(t, "newapi")
+	fakeB, srvB := newPushFakeSite(t, "newapi")
+	_, srvC := newPushFakeSite(t, "newapi")
+	fakeD, srvD := newPushFakeSite(t, "mangoglow")
 
 	siteA := e.createSite("主站 A", constant.SiteTypeNewAPI, srvA, []int{1}, nil, constant.StatusEnabled)
 	siteB := e.createSite("海外站 B", constant.SiteTypeNewAPI, srvB, []int{1}, map[int]string{1: `base_url == null || base_url matches "^https://relay\."`}, constant.StatusEnabled)
@@ -194,7 +182,7 @@ func TestPushStateMachine(t *testing.T) {
 	for _, l := range logs.Items {
 		assert.Equal(t, constant.PushTriggerAuto, l.Trigger)
 		assert.NotContains(t, l.RequestSummary, "sk-acme-secret-0001")
-		assert.NotContains(t, l.RequestSummary, testSiteKey)
+		assert.NotContains(t, l.RequestSummary, pushFakeAPIKey)
 	}
 
 	// base_url cleared: A becomes eligible (template fills empty fields), B and D are updated
@@ -285,8 +273,8 @@ const templatemergeTemplate = "template"
 // Withdraw / re-push (admin only), the delete flow with frozen channels, and supplier isolation.
 func TestWithdrawDeleteAndIsolation(t *testing.T) {
 	e := setupPushTest(t)
-	fakeA, srvA := newFakeSite(t, "newapi")
-	fakeD, srvD := newFakeSite(t, "mangoglow")
+	fakeA, srvA := newPushFakeSite(t, "newapi")
+	fakeD, srvD := newPushFakeSite(t, "mangoglow")
 	siteA := e.createSite("主站 A", constant.SiteTypeNewAPI, srvA, []int{1, 14}, map[int]string{1: "true", 14: "true"}, constant.StatusEnabled)
 	siteD := e.createSite("合作站 D", constant.SiteTypeMangoglow, srvD, []int{1}, map[int]string{1: "true"}, constant.StatusEnabled)
 
@@ -437,4 +425,18 @@ func TestSiteCredentialChangeDropsSession(t *testing.T) {
 	e.mustCall(http.MethodPut, "/api/site/", e.admin, map[string]any{"id": site.Id, "auth_type": "password", "password": "mg-password-01"}, nil)
 	e.mustCall(http.MethodPost, "/api/channel/"+strconv.Itoa(second)+"/push", e.acme, map[string]any{}, nil)
 	assert.Equal(t, constant.PushStatusPushed, e.record(e.acme, second, site.Id).Status)
+}
+
+const (
+	pushFakeAPIKey = "sk-site-admin-key-123456"
+	pushFakeUserID = 7
+)
+
+// newPushFakeSite starts a fake remote site (testutil/fakesite) accepting the test admin key.
+func newPushFakeSite(t *testing.T, variant string) (*fakesite.Site, *httptest.Server) {
+	t.Helper()
+	site := fakesite.New(fakesite.Config{Variant: variant, APIKey: pushFakeAPIKey, UserID: pushFakeUserID})
+	srv := httptest.NewServer(site)
+	t.Cleanup(srv.Close)
+	return site, srv
 }

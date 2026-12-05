@@ -11,12 +11,6 @@ import (
 // Small endpoints the reused new-api frontend calls on every page. KeyDispatch has no setup
 // wizard, no 2FA and no model prefill groups; these keep the pages from failing.
 
-// GetSetup handles GET /api/setup: the platform is always set up (the first admin comes from
-// INITIAL_ADMIN_USERNAME / INITIAL_ADMIN_PASSWORD).
-func GetSetup(c *gin.Context) {
-	common.ApiSuccess(c, gin.H{"status": true, "root_init": true, "database_type": "postgres"})
-}
-
 // Get2FAStatus handles GET /api/user/2fa/status: two-factor login is not supported.
 func Get2FAStatus(c *gin.Context) {
 	common.ApiSuccess(c, gin.H{"enabled": false, "locked": false, "backup_codes_remaining": 0})

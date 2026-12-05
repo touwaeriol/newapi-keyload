@@ -23,6 +23,7 @@ func TestRouterServesApiAndSpa(t *testing.T) {
 		contentType string
 	}{
 		{"/api/status", http.StatusOK, "application/json"},
+		{"/api/setup", http.StatusOK, "application/json"}, // frontend boot check; setup is done via env vars
 		{"/api/unknown", http.StatusNotFound, "application/json"},
 		{"/channels", http.StatusOK, "text/html"}, // SPA route falls back to index.html
 	}

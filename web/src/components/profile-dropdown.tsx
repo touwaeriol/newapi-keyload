@@ -45,7 +45,8 @@ export function ProfileDropdown() {
   const [open, setOpen] = useDialogState()
   const user = useAuthStore((state) => state.auth.user)
   const { displayName, roleLabel } = useUserDisplay(user)
-  const isSuperAdmin = user?.role === ROLE.SUPER_ADMIN
+  // KeyDispatch: every admin (role >= 10) can open system settings
+  const isAdmin = (user?.role ?? 0) >= ROLE.ADMIN
   const avatarName = user?.username || displayName
   const avatarFallback = getUserAvatarFallback(avatarName)
   const avatarFallbackStyle = useMemo(
@@ -57,7 +58,13 @@ export function ProfileDropdown() {
     <>
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger
-          render={<Button variant='ghost' className='relative size-6 p-0' />}
+          render={
+            <Button
+              variant='ghost'
+              className='relative size-6 p-0'
+              aria-label={t('Profile')}
+            />
+          }
         >
           <Avatar className='size-6'>
             <AvatarFallback
@@ -105,7 +112,7 @@ export function ProfileDropdown() {
             {t('Profile')}
           </DropdownMenuItem>
 
-          {isSuperAdmin && (
+          {isAdmin && (
             <DropdownMenuItem
               onClick={() =>
                 navigate({

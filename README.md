@@ -13,6 +13,7 @@
 - [功能和角色](#功能和角色)
 - [架构简图](#架构简图)
 - [本地开发](#本地开发)
+- [端到端测试](#端到端测试)
 - [用 fakesite 在本地体验推送](#用-fakesite-在本地体验推送)
 - [Docker Compose 部署](#docker-compose-部署)
 - [环境变量](#环境变量)
@@ -107,6 +108,22 @@ bun run dev          # 开发服务器，/api 代理到 VITE_REACT_APP_SERVER_UR
 | `cd web && bun run test` | 前端 vitest（含与 Go 共用 `testdata/base_url_rule_cases.json` 的规则用例） |
 | `make compose-check` | `docker compose --env-file .env.example config -q` |
 | `make fakesite` | 启动本地假站点（见下一节），参数用 `FAKESITE_*` 环境变量传 |
+| `make e2e` | Playwright 端到端测试，见[端到端测试](#端到端测试)；不在默认 CI 里 |
+
+### 端到端测试
+
+`e2e/` 是 Playwright 测试（Chromium），对真实的后端 + 打包进二进制的前端运行，不在默认 CI 里（耗时、需要下载浏览器）。
+
+```bash
+make e2e
+# 等价于：make build && cd e2e && bun install --frozen-lockfile && bun x playwright install chromium && bun run test
+```
+
+- 默认由 Playwright 启动 `tools/e2eserver`：起一个内嵌 PostgreSQL（每次都是全新数据库，不需要 docker 和 Redis），再用测试专用的随机密钥启动 `./keydispatch`，初始管理员 `admin` / `e2e-admin-password`（仅测试用），监听 `127.0.0.1:3399`（`E2E_PORT` 可改）。所以跑之前要先 `make build`，改了前端或后端都要重新构建。
+- 对已经在跑的实例测试（例如本机的 docker compose）：`cd e2e && E2E_BASE_URL=http://127.0.0.1:3000 E2E_ADMIN_PASSWORD=<初始管理员密码> bun run test`。用例会创建账号（用户名带随机后缀）并修改公告和登录失败限制，不要对生产实例跑。
+- 失败时的截图和 trace 在 `e2e/test-results/`，报告用 `cd e2e && bun x playwright show-report` 打开。
+- 已覆盖：`/sign-up` 跳回登录页、密码错误被拒、管理员登录 / 刷新页面保持登录 / 登出、管理员创建供应商并用它登录、供应商访问用户管理 / 站点管理 / 系统设置跳到 403（接口也返回 403）、个人资料改密码后旧密码失效、系统设置四个分区能打开、保存公告和登录失败限制后刷新仍在。
+- 加用例：放在 `e2e/tests/*.spec.ts`，公共步骤（登录、登出、用接口建账号）在 `e2e/tests/helpers.ts`；界面按英文文案定位（配置里 `locale: 'en-US'`）。渠道 / 站点 / 推送流程可以配合 `tools/fakesite` 起假站点来写。
 
 ## 用 fakesite 在本地体验推送
 
@@ -153,13 +170,17 @@ go run ./tools/fakesite -type mangoglow -addr 127.0.0.1:4001 -username root -pas
 ```bash
 cp .env.example .env    # 修改所有 change_me_* 值：数据库 / Redis 密码、SESSION_SECRET、CRYPTO_SECRET、INITIAL_ADMIN_PASSWORD
 docker compose up -d --build
-docker compose logs -f app
+docker compose ps        # app / postgres / redis 都应为 healthy（app 的健康检查请求 /api/status）
+docker compose logs -f app   # 首次启动应看到：initial admin "admin" created
 ```
+
+生成随机密钥可以用 `openssl rand -hex 24`。首次构建要下载 bun / Go 依赖，耗时数分钟。
 
 - 默认监听 `http://localhost:3000`（`PORT` 改宿主机端口）。数据库和 Redis 不对外暴露端口。
 - 首次启动时用 `INITIAL_ADMIN_USERNAME` / `INITIAL_ADMIN_PASSWORD` 创建第一个管理员；之后有管理员就忽略，可以一直留着。登录后请在个人资料里修改密码。
 - 放在 HTTPS 反向代理后面时，把 `SESSION_COOKIE_SECURE` 设为 `true`。
 - 升级：`git pull && docker compose up -d --build`，表结构在启动时自动迁移。
+- 备份数据库：`docker compose exec postgres pg_dump -U keyload keyload > backup.sql`（用户名、库名按 `.env` 里的 `POSTGRES_USER` / `POSTGRES_DB`）。
 - `CRYPTO_SECRET` 一旦上线不能更换，否则已保存的站点凭据无法解密；请和数据库一起备份。
 
 ## 环境变量
@@ -318,6 +339,7 @@ new-api 渠道页原有的测试渠道、查询余额、获取上游模型、复
 `.github/workflows/ci.yml`，在推送到 `main`、`thread/**` 和 Pull Request 时运行：
 
 - **后端**：`gofmt -l`（有输出即失败）、`go vet ./...`、`go build ./...`、`go test ./...`（内嵌 PostgreSQL 二进制在 CI 里缓存）。
+- 端到端测试（`e2e/`，Playwright）不在 CI 里，本地用 `make e2e` 跑。
 - **前端**（`web/`）：`bun install --frozen-lockfile` → `bun run build`（先构建，会生成 `routeTree.gen.ts`）→ `bun run typecheck` → `bun run lint` → `bun run test`。lint 为阻塞：new-api 原有文件的已知问题在 `.oxlintrc.json` 里降为 warning，KeyDispatch 的代码和改动过的文件按 error 检查。
 
 ## 安全约定

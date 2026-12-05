@@ -127,25 +127,6 @@ func (s *Site) InvalidateSessions() {
 	s.sessions = map[string]bool{}
 }
 
-// SetDown makes the site answer every request with 503 (unreachable) until called with false.
-func (s *Site) SetDown(down bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.down = down
-}
-
-// ChannelIds lists the remote channel IDs in ascending order.
-func (s *Site) ChannelIds() []int {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	ids := make([]int, 0, len(s.channels))
-	for id := range s.channels {
-		ids = append(ids, id)
-	}
-	sort.Ints(ids)
-	return ids
-}
-
 // Logins is the number of successful logins.
 func (s *Site) Logins() int {
 	s.mu.Lock()
@@ -212,6 +193,30 @@ func (s *Site) SetChannelFields(id int, fields map[string]any) bool {
 		ch[k] = v
 	}
 	return true
+}
+
+// SetChannelField overwrites one field of a stored channel (see SetChannelFields).
+func (s *Site) SetChannelField(id int, key string, value any) bool {
+	return s.SetChannelFields(id, map[string]any{key: value})
+}
+
+// ChannelIds lists the stored channel ids in ascending order.
+func (s *Site) ChannelIds() []int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ids := make([]int, 0, len(s.channels))
+	for id := range s.channels {
+		ids = append(ids, id)
+	}
+	sort.Ints(ids)
+	return ids
+}
+
+// SetDown makes the site answer every request with 503 (unreachable), or reachable again.
+func (s *Site) SetDown(down bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.down = down
 }
 
 // ---- HTTP ----

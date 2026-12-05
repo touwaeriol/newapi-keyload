@@ -7,7 +7,7 @@ COPY web/ ./
 RUN bun run build
 
 # ---- 后端：把 web/dist embed 进二进制 ----
-FROM golang:1.25-alpine AS builder
+FROM golang:1.26-alpine AS builder
 ENV CGO_ENABLED=0 GOTOOLCHAIN=auto
 WORKDIR /build
 COPY go.mod go.sum ./
