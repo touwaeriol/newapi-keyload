@@ -5900,6 +5900,7 @@
     "Pushed channels of this type join these groups on the site (several are joined with commas)": "推送到站点的该类型渠道使用这些分组（多个用逗号拼接）",
     "Required: channels of this type are skipped until a group is set": "必填：配置分组之前，该类型的渠道会被跳过",
     "Set a group for every checked type before saving": "保存前请为每个勾选的类型配置分组",
-    "One template per accepted channel type. When a channel of this type is pushed to this site, the group (required), model mapping, priority, weight and other settings below are used; the models pushed are the channel's models that the accepted list takes. The channel's key and API address stay unchanged.": "每个可接收类型一个模板。该类型的渠道推送到本站点时，使用下方的分组（必填）、模型映射、优先级、权重等设置；推送的模型是渠道模型中「接收模型」清单接收的部分。渠道自己的密钥和 API 地址不变。"
+    "One template per accepted channel type. When a channel of this type is pushed to this site, the group (required), model mapping, priority, weight and other settings below are used; the models pushed are the channel's models that the accepted list takes. The channel's key and API address stay unchanged.": "每个可接收类型一个模板。该类型的渠道推送到本站点时，使用下方的分组（必填）、模型映射、优先级、权重等设置；推送的模型是渠道模型中「接收模型」清单接收的部分。渠道自己的密钥和 API 地址不变。",
+    "The models this channel offers; each site gets the ones it accepts.": "这个渠道提供的模型；每个站点只推它接收的部分。"
   }
 }
