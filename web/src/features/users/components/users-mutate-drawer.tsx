@@ -245,7 +245,7 @@ export function UsersMutateDrawer({
                         <FormLabel>{t('Role')}</FormLabel>
                         <Select
                           items={[
-                            { value: '1', label: t('Common User') },
+                            { value: '1', label: t('Supplier') },
                             { value: '10', label: t('Admin') },
                           ]}
                           onValueChange={(value) =>
@@ -261,7 +261,7 @@ export function UsersMutateDrawer({
                           <SelectContent alignItemWithTrigger={false}>
                             <SelectGroup>
                               <SelectItem value='1'>
-                                {t('Common User')}
+                                {t('Supplier')}
                               </SelectItem>
                               <SelectItem value='10'>{t('Admin')}</SelectItem>
                             </SelectGroup>

@@ -237,12 +237,6 @@ func ManageUser(c *gin.Context) {
 	common.ApiSuccess(c, service.ToUserView(user))
 }
 
-// GetGroups handles GET /api/group/ (admin). The platform has no user groups; the user management
-// page's group filter only gets the single "default" group every user reports.
-func GetGroups(c *gin.Context) {
-	common.ApiSuccess(c, []string{"default"})
-}
-
 // GetPermissionCatalog handles GET /api/authz/catalog. The platform has no per-admin permission
 // matrix (two fixed roles), so the catalog is empty and the frontend hides the editor.
 func GetPermissionCatalog(c *gin.Context) {

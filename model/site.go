@@ -65,8 +65,12 @@ func (s *Site) PlainCredential() (string, error) {
 // MaskedCredential returns the credential masked for display; empty when unset or undecryptable.
 func (s *Site) MaskedCredential() string {
 	plain, err := s.PlainCredential()
-	if err != nil {
+	if err != nil || plain == "" {
 		return ""
+	}
+	// a password reveals nothing: unlike an API key there is no prefix/suffix worth telling apart
+	if s.AuthType == constant.SiteAuthPassword {
+		return "********"
 	}
 	return common.MaskSecret(plain)
 }

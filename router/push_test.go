@@ -245,8 +245,8 @@ func TestPushStateMachine(t *testing.T) {
 
 	// scheduled sync: the site disabled the channel by itself and reports used quota
 	e.mustCall(http.MethodPost, "/api/channel/"+strconv.Itoa(chId)+"/status", e.acme, map[string]any{"status": constant.StatusEnabled}, nil)
-	fakeB.SetChannelField(remoteId(recB), "status", siteadapter.RemoteStatusAutoDisabled)
-	fakeB.SetChannelField(remoteId(recB), "used_quota", 750000)
+	fakeB.SetChannelFields(remoteId(recB), map[string]any{"status": siteadapter.RemoteStatusAutoDisabled})
+	fakeB.SetChannelFields(remoteId(recB), map[string]any{"used_quota": 750000})
 	require.NoError(t, model.DB.Model(&model.Site{}).Where("id <> ?", siteB).Update("sync_interval", 0).Error)
 	require.NoError(t, model.DB.Model(&model.Site{}).Where("id = ?", siteB).Update("last_synced_at", 0).Error)
 	push.Default.SyncDueSites()
@@ -385,6 +385,46 @@ func TestWithdrawDeleteAndIsolation(t *testing.T) {
 	e.mustCall(http.MethodDelete, "/api/channel/"+strconv.Itoa(bobCh), e.bob, nil, nil)
 	assert.Error(t, model.DB.First(&model.Channel{}, bobCh).Error)
 	assert.Empty(t, fakeA.ChannelIds())
+}
+
+// Changing a password site's credentials drops the cached remote session, and "test connection"
+// always signs in afresh, so a wrong new password is noticed at once.
+func TestSiteCredentialChangeDropsSession(t *testing.T) {
+	e := setupPushTest(t)
+	fake := fakesite.New(fakesite.Config{Variant: "mangoglow", Username: "mgadmin", Password: "mg-password-01", UserID: 5, LoginStyle: fakesite.LoginStyleToken})
+	srv := httptest.NewServer(fake)
+	t.Cleanup(srv.Close)
+	var site push.SiteView
+	e.mustCall(http.MethodPost, "/api/site/", e.admin, map[string]any{
+		"name": "mango", "type": constant.SiteTypeMangoglow, "base_url": srv.URL, "auth_type": "password",
+		"login_username": "mgadmin", "password": "mg-password-01", "sync_interval": 10, "status": constant.StatusEnabled,
+		"channel_types": []int{1}, "type_rules": map[int]string{1: "true"},
+	}, &site)
+	assert.Equal(t, "********", site.PasswordMasked, "a password is never partly shown")
+
+	first := e.createChannel(e.acme, map[string]any{"type": 1, "name": "c1", "key": "sk-acme-key-00001", "models": "m1"})
+	require.Equal(t, constant.PushStatusPushed, e.record(e.acme, first, site.Id).Status)
+	require.Equal(t, 1, fake.Logins())
+	var logs service.PushLogPage
+	e.mustCall(http.MethodGet, "/api/push_log/?p=1&page_size=100", e.admin, nil, &logs)
+	for _, l := range logs.Items {
+		assert.NotContains(t, l.RequestSummary, "mg-password-01")
+		assert.NotContains(t, l.RequestSummary, "mg-p")
+	}
+
+	// test connection with an unsaved wrong password fails although a valid session is cached
+	resp := e.call(http.MethodPost, "/api/site/"+strconv.Itoa(site.Id)+"/test", e.admin, map[string]any{"auth_type": "password", "password": "wrong-password-1"}, nil)
+	assert.False(t, resp.Success)
+
+	// saving the wrong password drops the cached session: the next push signs in again and fails
+	e.mustCall(http.MethodPut, "/api/site/", e.admin, map[string]any{"id": site.Id, "auth_type": "password", "password": "wrong-password-1"}, nil)
+	second := e.createChannel(e.acme, map[string]any{"type": 1, "name": "c2", "key": "sk-acme-key-00002", "models": "m1"})
+	assert.Equal(t, constant.PushStatusFailed, e.record(e.acme, second, site.Id).Status)
+
+	// fixed password + manual retry
+	e.mustCall(http.MethodPut, "/api/site/", e.admin, map[string]any{"id": site.Id, "auth_type": "password", "password": "mg-password-01"}, nil)
+	e.mustCall(http.MethodPost, "/api/channel/"+strconv.Itoa(second)+"/push", e.acme, map[string]any{}, nil)
+	assert.Equal(t, constant.PushStatusPushed, e.record(e.acme, second, site.Id).Status)
 }
 
 const (

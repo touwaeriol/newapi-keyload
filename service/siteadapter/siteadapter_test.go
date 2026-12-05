@@ -181,6 +181,7 @@ func TestPasswordAuthLoginAndRelogin(t *testing.T) {
 			require.Len(t, calls, 3) // 401, login, retry
 			assert.Equal(t, http.StatusUnauthorized, calls[0].StatusCode)
 			assert.Equal(t, "/api/user/login", calls[1].Path)
+			assert.Contains(t, calls[1].RequestBody, `"password":"********"`, "a password is masked completely")
 			for _, c := range calls {
 				summary := c.RequestSummary() + c.ResponseSummary()
 				assert.NotContains(t, summary, fakePassword)

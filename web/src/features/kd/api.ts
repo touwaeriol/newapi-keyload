@@ -216,7 +216,7 @@ export const getAllTemplates = () => unwrap<SiteTemplate[]>(api.get('/api/site/t
 export const createSite = (data: Partial<Site> & { credential?: string }) => unwrap<Site>(api.post('/api/site/', data))
 export const updateSite = (data: Partial<Site> & { id: number; credential?: string }) => unwrap<Site>(api.put('/api/site/', data))
 export const deleteSite = (id: number) => unwrap<null>(api.delete(`/api/site/${id}`))
-export const testSite = (id?: number, data?: { auth_type?: SiteAuthType; base_url?: string }) => unwrap<{ latency: number; version: string; remote_channel_count: number }>(api.post(id ? `/api/site/${id}/test` : '/api/site/test', data))
+export const testSite = (id?: number, data?: { type?: string; auth_type?: SiteAuthType; base_url?: string; credential?: string; credential_user_id?: number; login_username?: string; password?: string }) => unwrap<{ latency: number; version: string; remote_channel_count: number }>(api.post(id ? `/api/site/${id}/test` : '/api/site/test', data))
 export const syncSite = (id: number) => unwrap<Site>(api.post(`/api/site/${id}/sync`))
 export const saveTemplate = (siteId: number, data: Partial<SiteTemplate>) =>
   unwrap<SiteTemplate>(data.id ? api.put(`/api/site/${siteId}/template`, data) : api.post(`/api/site/${siteId}/template`, data))

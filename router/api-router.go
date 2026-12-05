@@ -39,7 +39,12 @@ func SetApiRouter(engine *gin.Engine) {
 		auth.PUT("/option/", controller.UpdateOption)
 
 		auth.GET("/authz/catalog", controller.GetPermissionCatalog)
+		auth.GET("/user/2fa/status", controller.Get2FAStatus)
+		auth.GET("/user/passkey", controller.GetPasskeyStatus)
+		auth.GET("/channel/models", controller.GetChannelModels)
+		auth.GET("/channel/ops", controller.GetChannelOps)
 		auth.GET("/group/", controller.GetGroups)
+		auth.GET("/prefill_group", controller.GetPrefillGroups)
 
 		// channels (suppliers see / change only their own; new-api contract, with and without trailing slash)
 		for _, path := range []string{"/channel", "/channel/"} {

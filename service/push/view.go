@@ -273,7 +273,8 @@ func BuildSiteViews(sites []model.Site) ([]SiteView, error) {
 			v.CredentialMasked = masked
 		}
 		if s.SyncInterval > 0 && s.Enabled() {
-			v.NextSyncAt = s.LastSyncedAt + int64(s.SyncInterval)*60
+			// a never-synced (or overdue) site is picked up by the next scheduler tick
+			v.NextSyncAt = max(s.LastSyncedAt+int64(s.SyncInterval)*60, common.GetTimestamp())
 		}
 		for _, a := range accepts {
 			if a.SiteId == s.Id {

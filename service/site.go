@@ -256,6 +256,10 @@ func UpdateSite(in SiteInput, present map[string]any) (*model.Site, error) {
 	if err != nil {
 		return nil, err
 	}
+	if authChanged || has("base_url") || has("login_username") || in.secret() != "" {
+		// the cached remote login session belongs to the old address / account
+		dropSiteSession(site.Id)
+	}
 	if statusChanged || typesChanged || authChanged || has("base_url") {
 		if err := push.Default.SiteChanged(site.Id); err != nil {
 			common.SysError("schedule site push: " + err.Error())
@@ -267,6 +271,7 @@ func UpdateSite(in SiteInput, present map[string]any) (*model.Site, error) {
 // DeleteSite removes the site with its templates, push records, push logs and sync logs.
 // Remote channels on the site are left untouched.
 func DeleteSite(id int) error {
+	defer dropSiteSession(id)
 	return model.DB.Transaction(func(tx *gorm.DB) error {
 		for _, m := range []any{&model.SiteChannelType{}, &model.Template{}, &model.PushRecord{}, &model.PushLog{}, &model.SyncLog{}} {
 			if err := tx.Where("site_id = ?", id).Delete(m).Error; err != nil {
@@ -336,7 +341,10 @@ func testWithAdapter(site *model.Site) (*siteadapter.ConnectionInfo, error) {
 	if err != nil {
 		return nil, err
 	}
-	adapter, err := siteadapter.New(cfg, push.Default.AdapterOptions)
+	// always sign in afresh: a cached session would hide a wrong (or unsaved new) password
+	opts := push.Default.AdapterOptions
+	opts.Sessions = siteadapter.NewMemorySessionStore()
+	adapter, err := siteadapter.New(cfg, opts)
 	if err != nil {
 		return nil, err
 	}
@@ -419,4 +427,15 @@ func SiteNames() ([]map[string]any, error) {
 		out = append(out, map[string]any{"id": s.Id, "name": s.Name})
 	}
 	return out, nil
+}
+
+// dropSiteSession forgets the cached remote login session of a site.
+func dropSiteSession(siteId int) {
+	store := push.Default.AdapterOptions.Sessions
+	if store == nil {
+		store = siteadapter.DefaultSessionStore()
+	}
+	if err := store.Delete(context.Background(), siteId); err != nil {
+		common.SysError("drop site session: " + err.Error())
+	}
 }

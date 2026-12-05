@@ -7,6 +7,10 @@ g, admin, supplier
 
 # ---- supplier (and admin) ----
 p, supplier, /api/user/self, ^(GET|PUT)$
+p, supplier, /api/user/2fa/status, ^GET$
+p, supplier, /api/user/passkey, ^GET$
+p, supplier, /api/group/, ^GET$
+p, supplier, /api/prefill_group, ^GET$
 p, supplier, /api/channel, ^(GET|POST|PUT)$
 p, supplier, /api/channel/, ^(GET|POST|PUT)$
 p, supplier, /api/channel/search, ^GET$
@@ -31,7 +35,6 @@ p, admin, /api/user/:id, ^(GET|DELETE)$
 p, admin, /api/user/:id/, ^DELETE$
 p, admin, /api/option/, ^(GET|PUT)$
 p, admin, /api/authz/catalog, ^GET$
-p, admin, /api/group/, ^GET$
 p, admin, /api/channel/:id/push/:siteId, ^DELETE$
 p, admin, /api/site/, ^(GET|POST|PUT)$
 p, admin, /api/site/*, ^(GET|POST|PUT|DELETE)$

@@ -264,13 +264,14 @@ func (e *Engine) createRemote(st *pairState, adapter siteadapter.Adapter, payloa
 	err := e.call(st, constant.PushOpCreate, trigger, func(ctx context.Context) error {
 		var err error
 		result, err = adapter.CreateChannel(ctx, req)
+		// set the remote ID before call() writes the push logs, so they carry it
+		if result != nil && len(result.RemoteIDs) > 0 {
+			st.record.RemoteChannelId = result.RemoteIDs[0]
+			st.record.RemoteArchived = false
+			st.record.Reason = result.Warning
+		}
 		return err
 	})
-	if result != nil && len(result.RemoteIDs) > 0 {
-		st.record.RemoteChannelId = result.RemoteIDs[0]
-		st.record.RemoteArchived = false
-		st.record.Reason = result.Warning
-	}
 	return err
 }
 
