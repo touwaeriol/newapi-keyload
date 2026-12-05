@@ -41,7 +41,7 @@ export interface PushRecord {
   /** remote used quota pulled by the scheduled sync */
   used_quota?: number
   last_synced_at?: number
-  /** final fields sent to the site: supplier first, template fills the empty ones */
+  /** final fields sent to the site: models = supplier ∩ the site's accepted list, the rest from the template */
   fields?: MergedField[]
   template_id: number | null
   status: PushStatus
@@ -53,7 +53,7 @@ export interface MergedField {
   key: string
   label: string
   value: string
-  source: 'supplier' | 'template' | 'empty'
+  source: 'supplier' | 'template' | 'intersect' | 'empty'
 }
 export interface DeletingState {
   state: 'deleting' | 'partial_failed'
@@ -90,6 +90,12 @@ export interface PushPlanItem {
   template_id: number | null
   template_name: string | null
   rule: string
+  /** the template's groups, comma separated ('' = not configured: the site is skipped) */
+  group: string
+  /** the site's accepted model list ('' = every model) */
+  accept_models: string
+  /** models that would be pushed: the channel's models accepted by the site */
+  models: string[]
   withdrawn?: boolean
 }
 export interface SiteChannelRow {
@@ -144,6 +150,9 @@ export interface Site {
   channel_types: number[]
   /** Base URL rule for each accepted type (server fills in the default) */
   type_rules: Record<number, string>
+  /** write-only: template group(s) of each accepted type (required); names for newly created templates */
+  type_groups?: Record<number, string>
+  type_template_names?: Record<number, string>
   remark: string
   created_time: number
   template_count: number
@@ -188,12 +197,12 @@ export const kdKeys = {
   overview: ['kd-overview'] as const,
   pushLogs: (p: Record<string, unknown>) => ['kd-push-logs', p] as const,
   siteNames: ['kd-site-names'] as const,
-  preview: (type: number, baseUrl: string, channelId?: number) => ['channels', 'kd-preview', type, baseUrl, channelId ?? 0] as const,
+  preview: (type: number, baseUrl: string, models: string, channelId?: number) => ['channels', 'kd-preview', type, baseUrl, models, channelId ?? 0] as const,
 }
 
 export const getKdMeta = () => unwrap<Record<number, ChannelKdMeta>>(api.get('/api/channel/kd_meta'))
-export const getPushPreview = (type: number, baseUrl: string, channelId?: number) =>
-  unwrap<PushPlanItem[]>(api.get('/api/channel/push_preview', { params: { type, base_url: baseUrl, channel_id: channelId } }))
+export const getPushPreview = (type: number, baseUrl: string, models: string, channelId?: number) =>
+  unwrap<PushPlanItem[]>(api.get('/api/channel/push_preview', { params: { type, base_url: baseUrl, models, channel_id: channelId } }))
 /** Delete flow: remote channels site by site, then the local channel (only when every remote one is gone). */
 export const startChannelDelete = (id: number) =>
   unwrap<{ site_id: number; site_name: string; remote_channel_id: number }[]>(api.post(`/api/channel/${id}/kd_delete/start`))

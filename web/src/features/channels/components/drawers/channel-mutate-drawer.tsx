@@ -1129,7 +1129,7 @@ export function ChannelMutateDrawer({
     submitLabel = t('Save template')
   }
 
-  const editorNavItems: ChannelEditorNavItem[] = [
+  const allEditorNavItems: ChannelEditorNavItem[] = [
     {
       id: CHANNEL_EDITOR_SECTION_IDS.identity,
       title: t('Basic Information'),
@@ -1156,7 +1156,7 @@ export function ChannelMutateDrawer({
     },
     {
       id: CHANNEL_EDITOR_SECTION_IDS.models,
-      title: t('Models & Groups'),
+      title: kdTemplate ? t('Models & Groups') : t('Models'),
       description: getSectionStatusLabel(modelsStatus, t),
       statusLabel: getSectionStatusLabel(modelsStatus, t),
       status: modelsStatus,
@@ -1173,6 +1173,10 @@ export function ChannelMutateDrawer({
       children: advancedNavChildren,
     },
   ]
+  // KeyDispatch: group, mapping, routing and the other advanced settings live in site templates
+  const editorNavItems = allEditorNavItems.filter(
+    (item) => kdTemplate || item.id !== CHANNEL_EDITOR_SECTION_IDS.advanced
+  )
 
   // Transform models to multi-select options
   const modelOptions = useMemo(() => {
@@ -1612,7 +1616,16 @@ export function ChannelMutateDrawer({
   const onSubmit = useCallback(
     async (data: ChannelFormValues) => {
       if (kdTemplate) {
+        if (!data.group?.length) {
+          form.setError('group', { type: 'manual', message: ERROR_MESSAGES.REQUIRED_GROUP })
+          return
+        }
         await kdTemplate.onSubmit(data)
+        return
+      }
+      // KeyDispatch: each site only gets the models it accepts, so a channel needs models
+      if (!data.models?.trim()) {
+        form.setError('models', { type: 'manual', message: t('Please fill in the models') })
         return
       }
       // Validate key is required when creating
@@ -3360,9 +3373,21 @@ export function ChannelMutateDrawer({
                                 <FormItem className='space-y-3'>
                                   <div className='flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between'>
                                     <div className='space-y-1'>
-                                      <FormLabel>{t('Models')}</FormLabel>
+                                      <FormLabel>
+                                        {kdTemplate
+                                          ? t(
+                                              'Accepted models (empty = all, supports xxx-* prefix wildcard)'
+                                            )
+                                          : t('Models *')}
+                                      </FormLabel>
                                       <FormDescription>
-                                        {t(FIELD_DESCRIPTIONS.MODELS)}
+                                        {kdTemplate
+                                          ? t(
+                                              'Only the supplier models matching this list are pushed to this site; leave empty to accept every model. An entry ending in * matches a prefix (e.g. gpt-4o-*), others must match exactly (case-sensitive).'
+                                            )
+                                          : t(
+                                              'When pushing to each site, only the models that site accepts are pushed.'
+                                            )}
                                       </FormDescription>
                                     </div>
                                     <Badge variant='outline' className='w-fit'>
@@ -3514,6 +3539,8 @@ export function ChannelMutateDrawer({
                             </div>
                           </div>
 
+                          {kdTemplate ? (
+                            <>
                           <div className='border-border/60 rounded-lg border p-4'>
                             <FormField
                               control={form.control}
@@ -3676,6 +3703,7 @@ export function ChannelMutateDrawer({
                                         placeholder={t(
                                           FIELD_PLACEHOLDERS.GROUP
                                         )}
+                                        allowCreate
                                       />
                                     )}
                                   </FormControl>
@@ -3684,6 +3712,50 @@ export function ChannelMutateDrawer({
                               )}
                             />
                           </div>
+                            </>
+                          ) : (
+                            <div className='border-border/60 grid gap-4 rounded-lg border p-4 sm:grid-cols-2'>
+                              <FormField
+                                control={form.control}
+                                name='tag'
+                                render={({ field }) => (
+                                  <FormItem>
+                                    <FormLabel>{t('Tag')}</FormLabel>
+                                    <FormControl>
+                                      <Input
+                                        placeholder={t(FIELD_PLACEHOLDERS.TAG)}
+                                        {...field}
+                                      />
+                                    </FormControl>
+                                    <FormDescription>
+                                      {t(FIELD_DESCRIPTIONS.TAG)}
+                                    </FormDescription>
+                                    <FormMessage />
+                                  </FormItem>
+                                )}
+                              />
+                              <FormField
+                                control={form.control}
+                                name='remark'
+                                render={({ field }) => (
+                                  <FormItem>
+                                    <FormLabel>{t('Remark')}</FormLabel>
+                                    <FormControl>
+                                      <Textarea
+                                        placeholder={t(FIELD_PLACEHOLDERS.REMARK)}
+                                        rows={2}
+                                        {...field}
+                                      />
+                                    </FormControl>
+                                    <FormDescription>
+                                      {t(FIELD_DESCRIPTIONS.REMARK)}
+                                    </FormDescription>
+                                    <FormMessage />
+                                  </FormItem>
+                                )}
+                              />
+                            </div>
+                          )}
                         </div>
                       </ChannelModelsSection>
                     </div>
@@ -3691,6 +3763,7 @@ export function ChannelMutateDrawer({
                     <div
                       id={CHANNEL_EDITOR_SECTION_IDS.advanced}
                       className='scroll-mt-4'
+                      hidden={!kdTemplate}
                     >
                       <ChannelAdvancedSection
                         open={advancedSettingsOpen}

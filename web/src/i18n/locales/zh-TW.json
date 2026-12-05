@@ -5881,6 +5881,25 @@
     "Lock window (minutes)": "時間窗口（分鐘）",
     "Default: 5": "預設：5",
     "Default: 15": "預設：15",
-    "Enter an integer between 1 and 100000": "請輸入 1 到 100000 之間的整數"
+    "Enter an integer between 1 and 100000": "請輸入 1 到 100000 之間的整數",
+    "Please fill in the models": "Please fill in the models",
+    "Accepted models (empty = all, supports xxx-* prefix wildcard)": "Accepted models (empty = all, supports xxx-* prefix wildcard)",
+    "Only the supplier models matching this list are pushed to this site; leave empty to accept every model. An entry ending in * matches a prefix (e.g. gpt-4o-*), others must match exactly (case-sensitive).": "Only the supplier models matching this list are pushed to this site; leave empty to accept every model. An entry ending in * matches a prefix (e.g. gpt-4o-*), others must match exactly (case-sensitive).",
+    "When pushing to each site, only the models that site accepts are pushed.": "When pushing to each site, only the models that site accepts are pushed.",
+    "Models: {{models}}": "Models: {{models}}",
+    "Fill in the models below": "Fill in the models below",
+    "Group: {{group}}": "Group: {{group}}",
+    "Pushed automatically by channel type to sites that accept {{type}}, no manual selection needed. Each site only gets the models it accepts; group, priority and the other settings come from the site template.": "Pushed automatically by channel type to sites that accept {{type}}, no manual selection needed. Each site only gets the models it accepts; group, priority and the other settings come from the site template.",
+    "Supplier ∩ accepted by site": "Supplier ∩ accepted by site",
+    "Pushed fields (models: your models accepted by this site; group and the other fields: the site template)": "Pushed fields (models: your models accepted by this site; group and the other fields: the site template)",
+    "Accepted models": "Accepted models",
+    "Each accepted channel type has exactly one template, created when the type is checked. When pushing, the template decides the group, model mapping, priority, weight, test model, auto disable and overrides; the models pushed are the supplier's models that the template's accepted list takes (empty list = every model). Changes are re-evaluated and synced automatically.": "Each accepted channel type has exactly one template, created when the type is checked. When pushing, the template decides the group, model mapping, priority, weight, test model, auto disable and overrides; the models pushed are the supplier's models that the template's accepted list takes (empty list = every model). Changes are re-evaluated and synced automatically.",
+    "These accepted types have no group configured, so their channels are skipped; set a group:": "These accepted types have no group configured, so their channels are skipped; set a group:",
+    "Group *": "Group *",
+    "Select or type the remote site's groups": "Select or type the remote site's groups",
+    "Pushed channels of this type join these groups on the site (several are joined with commas)": "Pushed channels of this type join these groups on the site (several are joined with commas)",
+    "Required: channels of this type are skipped until a group is set": "Required: channels of this type are skipped until a group is set",
+    "Set a group for every checked type before saving": "Set a group for every checked type before saving",
+    "One template per accepted channel type. When a channel of this type is pushed to this site, the group (required), model mapping, priority, weight and other settings below are used; the models pushed are the channel's models that the accepted list takes. The channel's key and API address stay unchanged.": "One template per accepted channel type. When a channel of this type is pushed to this site, the group (required), model mapping, priority, weight and other settings below are used; the models pushed are the channel's models that the accepted list takes. The channel's key and API address stay unchanged."
   }
 }

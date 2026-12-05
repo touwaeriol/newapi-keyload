@@ -31,7 +31,7 @@ import { getPushPreview, kdKeys, type PushPlanItem, useIsAdmin } from './api'
 import { useKdMeta } from './hooks'
 import { PushBadge } from './push-status'
 
-/** Why a site is (not) a push target, and which fields it fills. */
+/** Why a site is (not) a push target; for a target, the models and group it gets. */
 function PlanItemNote(props: { item: PushPlanItem; isAdmin: boolean; hasModels: boolean }) {
   const { t } = useTranslation()
   const it = props.item
@@ -46,31 +46,41 @@ function PlanItemNote(props: { item: PushPlanItem; isAdmin: boolean; hasModels: 
     )
   }
   if (!it.eligible) return <span className='font-mono break-all'> · {it.reason}</span>
-  if (it.template_name) {
-    return <span className='text-muted-foreground'> · {t('Template "{{name}}" fills the fields you left empty', { name: it.template_name })}</span>
-  }
-  if (props.hasModels) return <span className='text-muted-foreground'> · {t('No template, pushed with this channel\'s fields')}</span>
-  return <span className='text-warning'> · {t('This site has no template for this type; fill in the models below, or the push will fail')}</span>
+  return (
+    <span className='text-muted-foreground'>
+      {' · '}
+      {props.hasModels
+        ? t('Models: {{models}}', { models: it.models.join(', ') })
+        : t('Fill in the models below')}
+      {' · '}
+      {t('Group: {{group}}', { group: it.group })}
+    </span>
+  )
 }
 
 /**
  * KeyDispatch: read-only preview of the automatic push. The platform pushes a channel to
- * every enabled site that accepts its type and whose Base URL rule it satisfies, applying
- * that site's template for the type. Nothing to choose here.
+ * every enabled site that accepts its type, whose Base URL rule it satisfies and that accepts at
+ * least one of its models; each site gets the accepted models and its template's group and fields.
  */
 export function KdPushPreviewSection(props: { form: UseFormReturn<ChannelFormValues>; currentType: number; isEditing: boolean; channelId?: number }) {
   const { t } = useTranslation()
   const baseUrlLive = props.form.watch('base_url') ?? ''
-  const hasModels = Boolean((props.form.watch('models') ?? '').trim())
+  const modelsLive = props.form.watch('models') ?? ''
+  const hasModels = Boolean(modelsLive.trim())
   const [baseUrl, setBaseUrl] = useState(baseUrlLive)
+  const [models, setModels] = useState(modelsLive)
   useEffect(() => {
-    const timer = setTimeout(() => setBaseUrl(baseUrlLive), 300)
+    const timer = setTimeout(() => {
+      setBaseUrl(baseUrlLive)
+      setModels(modelsLive)
+    }, 300)
     return () => clearTimeout(timer)
-  }, [baseUrlLive])
+  }, [baseUrlLive, modelsLive])
   const typeLabel = CHANNEL_TYPES[props.currentType as keyof typeof CHANNEL_TYPES] ?? String(props.currentType)
   const preview = useQuery({
-    queryKey: kdKeys.preview(props.currentType, baseUrl, props.channelId),
-    queryFn: () => getPushPreview(props.currentType, baseUrl, props.channelId),
+    queryKey: kdKeys.preview(props.currentType, baseUrl, models, props.channelId),
+    queryFn: () => getPushPreview(props.currentType, baseUrl, models, props.channelId),
     placeholderData: (prev) => prev,
   })
   const meta = useKdMeta()
@@ -83,7 +93,7 @@ export function KdPushPreviewSection(props: { form: UseFormReturn<ChannelFormVal
     <SideDrawerSection>
       <SideDrawerSectionHeader
         title={t('Auto push')}
-        description={t('Pushed automatically by channel type to sites that accept {{type}}, no manual selection needed. Your values win; the site template only fills fields you left empty (0 or group default count as filled).', { type: typeLabel })}
+        description={t('Pushed automatically by channel type to sites that accept {{type}}, no manual selection needed. Each site only gets the models it accepts; group, priority and the other settings come from the site template.', { type: typeLabel })}
         icon={<Send className='h-4 w-4' aria-hidden='true' />}
         iconTone='success'
       />
