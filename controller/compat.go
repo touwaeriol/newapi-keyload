@@ -54,6 +54,9 @@ func GetChannelModels(c *gin.Context) {
 	names := splitDistinct(lists)
 	out := make([]gin.H, 0, len(names))
 	for _, m := range names {
+		if strings.Contains(m, "*") {
+			continue // a wildcard in a template's accepted list is not a model name
+		}
 		out = append(out, gin.H{"id": m, "object": "model"})
 	}
 	common.ApiSuccess(c, out)

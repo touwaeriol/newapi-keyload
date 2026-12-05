@@ -5881,6 +5881,26 @@
     "Lock window (minutes)": "时间窗口（分钟）",
     "Default: 5": "默认：5",
     "Default: 15": "默认：15",
-    "Enter an integer between 1 and 100000": "请输入 1 到 100000 之间的整数"
+    "Enter an integer between 1 and 100000": "请输入 1 到 100000 之间的整数",
+    "Please fill in the models": "请填写模型",
+    "Accepted models (empty = all, supports xxx-* prefix wildcard)": "接收模型（留空=全收，支持 xxx-* 前缀通配）",
+    "Only the supplier models matching this list are pushed to this site; leave empty to accept every model. An entry ending in * matches a prefix (e.g. gpt-4o-*), others must match exactly (case-sensitive).": "供应商填写的模型里，只有符合这里清单的才会推送到本站点；留空表示全收。以 * 结尾的条目按前缀匹配（如 gpt-4o-*），其余需完全一致（区分大小写）。",
+    "When pushing to each site, only the models that site accepts are pushed.": "推送到各站点时，只推该站点接收的模型。",
+    "Models: {{models}}": "将推送模型：{{models}}",
+    "Fill in the models below": "请在下方填写模型",
+    "Group: {{group}}": "分组：{{group}}",
+    "Pushed automatically by channel type to sites that accept {{type}}, no manual selection needed. Each site only gets the models it accepts; group, priority and the other settings come from the site template.": "按渠道类型自动推送到接收 {{type}} 的站点，不需要手动选择。每个站点只推它接收的模型；分组、优先级等其他设置由站点模板决定。",
+    "Supplier ∩ accepted by site": "供应商 ∩ 站点接收",
+    "Pushed fields (models: your models accepted by this site; group and the other fields: the site template)": "推送字段（模型：你填写的模型中本站点接收的部分；分组及其他字段：站点模板）",
+    "Accepted models": "接收模型",
+    "Each accepted channel type has exactly one template, created when the type is checked. When pushing, the template decides the group, model mapping, priority, weight, test model, auto disable and overrides; the models pushed are the supplier's models that the template's accepted list takes (empty list = every model). Changes are re-evaluated and synced automatically.": "每个可接收类型有且只有一个模板，勾选类型时一起创建。推送时分组、模型映射、优先级、权重、测试模型、自动禁用和各类覆盖都取模板的值；推送的模型是供应商模型中模板「接收模型」清单接收的部分（清单留空=全收）。修改后会自动重新评估并同步。",
+    "These accepted types have no group configured, so their channels are skipped; set a group:": "这些可接收类型还没有配置分组，相应渠道会被跳过，请配置分组：",
+    "Group *": "分组 *",
+    "Select or type the remote site's groups": "选择或输入远程站点的分组",
+    "Pushed channels of this type join these groups on the site (several are joined with commas)": "推送到站点的该类型渠道使用这些分组（多个用逗号拼接）",
+    "Required: channels of this type are skipped until a group is set": "必填：配置分组之前，该类型的渠道会被跳过",
+    "Set a group for every checked type before saving": "保存前请为每个勾选的类型配置分组",
+    "One template per accepted channel type. When a channel of this type is pushed to this site, the group (required), model mapping, priority, weight and other settings below are used; the models pushed are the channel's models that the accepted list takes. The channel's key and API address stay unchanged.": "每个可接收类型一个模板。该类型的渠道推送到本站点时，使用下方的分组（必填）、模型映射、优先级、权重等设置；推送的模型是渠道模型中「接收模型」清单接收的部分。渠道自己的密钥和 API 地址不变。",
+    "The models this channel offers; each site gets the ones it accepts.": "这个渠道提供的模型；每个站点只推它接收的部分。"
   }
 }

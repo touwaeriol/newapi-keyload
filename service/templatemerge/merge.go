@@ -1,8 +1,16 @@
-// Package templatemerge merges a supplier channel with the site template of its channel type.
+// Package templatemerge builds the channel pushed to a site from a supplier channel and the site's
+// template for that channel type.
 //
-// Supplier first: every field the supplier filled in wins, including the number 0 and the group
-// "default". The template only fills fields that are really empty: nil pointers and empty strings.
-// Priority, weight and auto_ban are pointers on model.Channel; nil means "not filled".
+// Division of work:
+//   - the supplier provides the connection (type, name, key, base_url, type-specific "other" /
+//     openai_organization), the models it offers, tag and remark;
+//   - the site template provides everything else: group (required), model mapping, priority, weight,
+//     test model, auto disable, status code mapping, parameter / header override. Values the channel
+//     still carries from older versions for these fields are ignored;
+//   - the template's models are the site's accepted model list: the pushed models are the supplier's
+//     models that the list accepts (in the supplier's order, without duplicates). An empty list
+//     accepts every model; an entry ending in "*" is a prefix wildcard ("gpt-4o-*"); anything else
+//     must match exactly. Matching is case-sensitive like new-api model names.
 package templatemerge
 
 import (
@@ -16,21 +24,25 @@ import (
 
 // Field sources.
 const (
-	SourceSupplier = "supplier"
-	SourceTemplate = "template"
-	SourceEmpty    = "empty" // neither side filled it; the remote default applies
+	SourceSupplier  = "supplier"
+	SourceTemplate  = "template"
+	SourceIntersect = "intersect" // supplier models ∩ the site's accepted models
+	SourceEmpty     = "empty"     // the template leaves it empty; the remote default applies
 )
 
-// DefaultGroup is what new-api uses when no group is given.
-const DefaultGroup = "default"
+var (
+	// ErrNoModels: the channel has no models (only possible for channels saved by older versions).
+	ErrNoModels = errors.New("渠道没有填写模型，无法推送")
+	// ErrNoGroup: the site has no template (or no group) for the channel type.
+	ErrNoGroup = errors.New("站点未配置分组")
+	// ErrNoAcceptedModels: none of the channel's models is accepted by the site.
+	ErrNoAcceptedModels = errors.New("没有该站点接收的模型")
+)
 
-// ErrNoModels is returned when neither the channel nor the template has models.
-var ErrNoModels = errors.New("渠道和模板都没有配置模型，无法推送")
-
-// Attributes are the template's default channel fields (model.Template.Attributes JSON).
-// Keys match new-api channel JSON fields. Unknown keys (e.g. name_rule) are ignored here.
+// Attributes are the template fields (model.Template.Attributes JSON). Keys match new-api channel
+// JSON fields. Unknown keys (e.g. name_rule) are ignored here.
 type Attributes struct {
-	Models            *string `json:"models"`
+	Models            *string `json:"models"` // accepted model list
 	Group             *string `json:"group"`
 	ModelMapping      *string `json:"model_mapping"`
 	Priority          *int64  `json:"priority"`
@@ -55,7 +67,71 @@ func ParseAttributes(raw string) (*Attributes, error) {
 	return attrs, nil
 }
 
-// MergedField is one merged field with its final value (as text, for display) and source.
+// SplitList splits a comma (or newline) separated list into trimmed, non-empty values in order,
+// without duplicates.
+func SplitList(raw string) []string {
+	seen := map[string]struct{}{}
+	out := make([]string, 0)
+	for _, v := range strings.FieldsFunc(raw, func(r rune) bool { return r == ',' || r == '\n' }) {
+		v = strings.TrimSpace(v)
+		if _, ok := seen[v]; ok || v == "" {
+			continue
+		}
+		seen[v] = struct{}{}
+		out = append(out, v)
+	}
+	return out
+}
+
+// ValidateAcceptedModels checks the accepted model list syntax: "*" is only allowed as the last
+// character of an entry.
+func ValidateAcceptedModels(list string) error {
+	for _, p := range SplitList(list) {
+		if i := strings.Index(p, "*"); i >= 0 && i != len(p)-1 {
+			return errors.New("接收模型「" + p + "」写法有误：只支持末尾的 * 前缀通配，例如 gpt-4o-*")
+		}
+	}
+	return nil
+}
+
+// modelAccepted reports whether name matches one of the patterns (empty patterns accept all).
+func modelAccepted(name string, patterns []string) bool {
+	if len(patterns) == 0 {
+		return true
+	}
+	for _, p := range patterns {
+		if prefix, ok := strings.CutSuffix(p, "*"); ok {
+			if strings.HasPrefix(name, prefix) {
+				return true
+			}
+		} else if name == p {
+			return true
+		}
+	}
+	return false
+}
+
+// AcceptedModels returns the supplier models accepted by the site's list, in supplier order.
+func AcceptedModels(supplierModels string, acceptList string) []string {
+	patterns := SplitList(acceptList)
+	out := make([]string, 0)
+	for _, m := range SplitList(supplierModels) {
+		if modelAccepted(m, patterns) {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+// TemplateGroup returns the template's groups joined with "," (empty when none).
+func TemplateGroup(tmpl *Attributes) string {
+	if tmpl == nil || tmpl.Group == nil {
+		return ""
+	}
+	return strings.Join(SplitList(*tmpl.Group), ",")
+}
+
+// MergedField is one pushed field with its value (as text, for display) and source.
 type MergedField struct {
 	Field  string `json:"field"`
 	Value  string `json:"value"`
@@ -77,38 +153,43 @@ func (r *Result) FieldsJSON() (string, error) {
 	return string(b), nil
 }
 
-// Merge returns a copy of ch with empty mergeable fields filled from the template.
-// tmpl may be nil (no template for this site + type).
+// Merge returns the channel to push to a site whose template for the channel type is tmpl
+// (nil = no template). Errors: ErrNoGroup, ErrNoModels, ErrNoAcceptedModels.
 func Merge(ch *model.Channel, tmpl *Attributes) (*Result, error) {
-	if tmpl == nil {
-		tmpl = &Attributes{}
+	group := TemplateGroup(tmpl)
+	if group == "" {
+		return nil, ErrNoGroup
 	}
-	out := *ch
-	res := &Result{}
-
-	res.Fields = append(res.Fields, mergeString("models", &out.Models, tmpl.Models))
-	groupField := mergeString("group", &out.Group, tmpl.Group)
-	if groupField.Source == SourceEmpty {
-		groupField.Value = DefaultGroup
-	}
-	res.Fields = append(res.Fields,
-		groupField,
-		mergeStringPtr("model_mapping", &out.ModelMapping, tmpl.ModelMapping),
-		mergeNumberPtr("priority", &out.Priority, tmpl.Priority, func(v int64) string { return strconv.FormatInt(v, 10) }),
-		mergeNumberPtr("weight", &out.Weight, tmpl.Weight, func(v uint) string { return strconv.FormatUint(uint64(v), 10) }),
-		mergeStringPtr("tag", &out.Tag, tmpl.Tag),
-		mergeStringPtr("test_model", &out.TestModel, tmpl.TestModel),
-		mergeNumberPtr("auto_ban", &out.AutoBan, tmpl.AutoBan, strconv.Itoa),
-		mergeStringPtr("status_code_mapping", &out.StatusCodeMapping, tmpl.StatusCodeMapping),
-		mergeStringPtr("param_override", &out.ParamOverride, tmpl.ParamOverride),
-		mergeStringPtr("header_override", &out.HeaderOverride, tmpl.HeaderOverride),
-	)
-	if out.Group == "" {
-		out.Group = DefaultGroup
-	}
-	if strings.TrimSpace(out.Models) == "" {
+	if len(SplitList(ch.Models)) == 0 {
 		return nil, ErrNoModels
 	}
+	accepted := ""
+	if tmpl.Models != nil {
+		accepted = *tmpl.Models
+	}
+	models := AcceptedModels(ch.Models, accepted)
+	if len(models) == 0 {
+		return nil, ErrNoAcceptedModels
+	}
+
+	out := *ch
+	out.Models = strings.Join(models, ",")
+	out.Group = group
+	// channel-level advanced settings are not part of the supplier form any more
+	out.Setting, out.OtherSettings = nil, ""
+	res := &Result{Fields: []MergedField{
+		{Field: "models", Value: out.Models, Source: SourceIntersect},
+		{Field: "group", Value: group, Source: SourceTemplate},
+		templateString("model_mapping", &out.ModelMapping, tmpl.ModelMapping),
+		templateNumber("priority", &out.Priority, tmpl.Priority, func(v int64) string { return strconv.FormatInt(v, 10) }),
+		templateNumber("weight", &out.Weight, tmpl.Weight, func(v uint) string { return strconv.FormatUint(uint64(v), 10) }),
+		mergeTag(&out.Tag, tmpl.Tag),
+		templateString("test_model", &out.TestModel, tmpl.TestModel),
+		templateNumber("auto_ban", &out.AutoBan, tmpl.AutoBan, strconv.Itoa),
+		templateString("status_code_mapping", &out.StatusCodeMapping, tmpl.StatusCodeMapping),
+		templateString("param_override", &out.ParamOverride, tmpl.ParamOverride),
+		templateString("header_override", &out.HeaderOverride, tmpl.HeaderOverride),
+	}}
 	res.Channel = out
 	return res, nil
 }
@@ -117,37 +198,31 @@ func isEmptyString(v *string) bool {
 	return v == nil || *v == ""
 }
 
-func mergeString(field string, dst *string, tmpl *string) MergedField {
-	if *dst != "" {
-		return MergedField{Field: field, Value: *dst, Source: SourceSupplier}
+// templateString sets *dst to the template value (nil when the template leaves it empty).
+func templateString(field string, dst **string, tmpl *string) MergedField {
+	if isEmptyString(tmpl) {
+		*dst = nil
+		return MergedField{Field: field, Source: SourceEmpty}
 	}
-	if !isEmptyString(tmpl) {
-		*dst = *tmpl
-		return MergedField{Field: field, Value: *tmpl, Source: SourceTemplate}
-	}
-	return MergedField{Field: field, Source: SourceEmpty}
+	v := *tmpl
+	*dst = &v
+	return MergedField{Field: field, Value: v, Source: SourceTemplate}
 }
 
-func mergeStringPtr(field string, dst **string, tmpl *string) MergedField {
+func templateNumber[T int | int64 | uint](field string, dst **T, tmpl *T, format func(T) string) MergedField {
+	if tmpl == nil {
+		*dst = nil
+		return MergedField{Field: field, Source: SourceEmpty}
+	}
+	v := *tmpl
+	*dst = &v
+	return MergedField{Field: field, Value: format(v), Source: SourceTemplate}
+}
+
+// mergeTag keeps the supplier's tag (part of the supplier form); the template only fills an empty one.
+func mergeTag(dst **string, tmpl *string) MergedField {
 	if !isEmptyString(*dst) {
-		return MergedField{Field: field, Value: **dst, Source: SourceSupplier}
+		return MergedField{Field: "tag", Value: **dst, Source: SourceSupplier}
 	}
-	if !isEmptyString(tmpl) {
-		v := *tmpl
-		*dst = &v
-		return MergedField{Field: field, Value: v, Source: SourceTemplate}
-	}
-	return MergedField{Field: field, Source: SourceEmpty}
-}
-
-func mergeNumberPtr[T int | int64 | uint](field string, dst **T, tmpl *T, format func(T) string) MergedField {
-	if *dst != nil {
-		return MergedField{Field: field, Value: format(**dst), Source: SourceSupplier}
-	}
-	if tmpl != nil {
-		v := *tmpl
-		*dst = &v
-		return MergedField{Field: field, Value: format(v), Source: SourceTemplate}
-	}
-	return MergedField{Field: field, Source: SourceEmpty}
+	return templateString("tag", dst, tmpl)
 }

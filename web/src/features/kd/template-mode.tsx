@@ -36,7 +36,7 @@ export function KdTemplateExtraSection(props: { mode: KdTemplateMode }) {
     <SideDrawerSection>
       <SideDrawerSectionHeader
         title={t('Template settings')}
-        description={t('Templates are optional: at most one per channel type per site. When the platform pushes a channel of this type to this site, the fields below are used as the remote channel\'s defaults (the channel\'s own key and API address stay unchanged).')}
+        description={t('One template per accepted channel type. When a channel of this type is pushed to this site, the group (required), model mapping, priority, weight and other settings below are used; the models pushed are the channel\'s models that the accepted list takes. The channel\'s key and API address stay unchanged.')}
         icon={<LayoutTemplate className='h-4 w-4' aria-hidden='true' />}
         iconTone='success'
       />

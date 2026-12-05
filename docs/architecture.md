@@ -24,7 +24,7 @@ model/             GORM 模型与数据访问；main.go 负责连库和 AutoMigr
 dto/               请求 / 响应结构
 service/           业务逻辑（账号权限、站点适配层、规则解析、模板合并、推送引擎、同步、概括）
   baseurlrule/     Base URL 规则解析（Parse / Eval / Check / Validate），与前端 base-url-rule.ts 同语法
-  templatemerge/   模板合并（供应商优先，返回合并后的渠道和字段来源）
+  templatemerge/   按站点模板生成推送内容（模型 = 供应商 ∩ 接收清单，其余取模板；返回渠道和字段来源）
   siteadapter/     站点适配层（Adapter 接口 + 按站点类型注册；new-api、mangoglow 两种实现）
   push/            推送引擎（工作池 + 状态机）、删除流程、定时同步（gocron）、kd_meta / 站点 / 概括视图
 testdata/          前后端共享的测试数据（base_url_rule_cases.json）
@@ -58,7 +58,7 @@ docs/              文档（只允许 .md 入库）
 | sites | `Site` | 推送目标：name、type（`new-api` / `mangoglow`）、base_url、auth_type（`api_key` / `password`）、credential（**AES-256-GCM 加密**，JSON 不输出）、credential_user_id（api_key 方式下发 `New-Api-User`）、login_username（password 方式）、user_id（创建者）、status（1 启用 / 2 停用）、sync_interval（分钟，0 关闭，默认 10 由 service 设）、last_synced_at、last_sync_status、remark、config（站点类型专属扩展配置 JSON，如 mangoglow 的 `{"security_gateway": {...}}`） |
 | site_channel_types | `SiteChannelType` | 站点可接收的渠道类型：(site_id, channel_type) 唯一，base_url_rule（空 = `base_url == null`） |
 | templates | `Template` | (site_id, channel_type) 唯一；attributes 为 JSON 文本，键同 new-api 渠道字段（group、models、model_mapping、priority、weight、tag、auto_ban、status_code_mapping、param_override、test_model、name_rule …） |
-| channels | `Channel` | 字段对齐 new-api `model.Channel` 主要字段（type、key、models、group、base_url、model_mapping、priority、weight、tag、auto_ban、status_code_mapping、param_override、header_override、setting、settings、channel_info 多 Key 信息 …）+ owner_id、delete_state（0 正常 / 1 删除中 / 2 删除部分失败）、delete_reason。可空指针字段 = 供应商未填，模板可补 |
+| channels | `Channel` | 字段对齐 new-api `model.Channel` 主要字段（type、key、models、group、base_url、model_mapping、priority、weight、tag、auto_ban、status_code_mapping、param_override、header_override、setting、settings、channel_info 多 Key 信息 …）+ owner_id、delete_state（0 正常 / 1 删除中 / 2 删除部分失败）、delete_reason。供应商只维护 type、name、key、base_url、models、tag、remark（及 other、openai_organization）；group、priority 等模板字段新版不再写入，旧数据推送时忽略 |
 | push_records | `PushRecord` | (channel_id, site_id) 唯一：status（pending / pushing / pushed / failed / skipped）、reason、remote_channel_id、template_id、标记 disabled_by_site / remote_archived / pending_sync / withdrawn、merged_fields（合并后字段快照，含来源 supplier / template）、used_quota、last_pushed_at、last_synced_at |
 | push_logs | `PushLog` | 每次远程调用一条：channel_id、channel_name、site_id、owner_id、operation（create / update / delete / archive）、trigger（auto / manual_retry / admin_withdraw / user_delete）、success、message、request_summary / response_summary（**已脱敏**）、duration_ms、created_at |
 | sync_logs | `SyncLog` | 每次站点同步一条：trigger（scheduled / manual）、success、message、channel_count、disabled_count、used_quota、duration_ms |
@@ -106,11 +106,13 @@ docs/              文档（只允许 .md 入库）
 - `matches` 用 `dlclark/regexp2` 的 ECMAScript 模式（与前端 JavaScript 正则一致），单次匹配超时 100 ms，超时视为不匹配。
 - 用例表 `testdata/base_url_rule_cases.json` 同时被 Go 测试和 `web/src/features/kd/__tests__/base-url-rule.test.ts` 读取；错误用例里 `error_key` / `error_params` 是前端的 i18n 键和插值，`error` 是 Go 的报错，必须等于该键在 `zh.json` 里的译文（前端测试会核对），所以改报错文案时 Go、`zh.json`、用例表三处一起改。改语法时两边一起改、一起加用例。
 
-**模板合并 `service/templatemerge`**
+**推送内容 `service/templatemerge`**
 - `attrs, _ := templatemerge.ParseAttributes(template.Attributes)` → `res, err := templatemerge.Merge(&channel, attrs)`（没有模板传 nil）。
-- 合并字段：models、group、model_mapping、priority、weight、tag、test_model、auto_ban、status_code_mapping、param_override、header_override。供应商填了的（含 0、`default`）优先；模板只补 nil / 空串。group 两边都空时推 `default`。
-- `res.Channel` 是合并后的渠道（不修改入参）；`res.Fields` 是每个字段的值和来源（`supplier` / `template` / `empty`），`res.FieldsJSON()` 可直接存 `PushRecord.MergedFields`。两边都没有模型时返回 `ErrNoModels`。
-- 模板里的 `name_rule`（命名规则）目前不参与合并，渠道名称由供应商填写。
+- 分工：供应商提供连接（type、name、key、base_url、other、openai_organization）、模型、标签、备注；模板决定 group（必填）、model_mapping、priority、weight、test_model、auto_ban、status_code_mapping、param_override、header_override，模板没填的推 nil（远程默认）；渠道上旧版本留下的这些字段忽略，渠道级 setting / settings 不推。标签供应商优先，空时用模板的。
+- 模型：`AcceptedModels(渠道 models, 模板 models)` = 供应商模型里被接收清单接受的（保持供应商顺序、去重）；清单留空全收，`xxx*` 前缀通配（`ValidateAcceptedModels` 校验 `*` 只能在末尾），其余精确匹配，区分大小写（与 new-api 模型名一致）。模型映射原样推送，不按交集裁剪（new-api 只在请求模型命中映射键时使用映射，多余的键不报错）。
+- 错误：`ErrNoGroup`（没有模板或分组为空，「站点未配置分组」）、`ErrNoAcceptedModels`（交集为空，「没有该站点接收的模型」）——推送引擎把这两种当作「跳过」，和 Base URL 规则不符同样处理；`ErrNoModels`（旧渠道没有模型）→ 推送失败。
+- `res.Channel` 是推送用的渠道（不修改入参）；`res.Fields` 是每个字段的值和来源（`intersect` 模型 / `template` / `supplier` 标签 / `empty`），`res.FieldsJSON()` 存 `PushRecord.MergedFields`。
+- 模板里的 `name_rule`（命名规则）目前不参与推送，渠道名称由供应商填写。
 
 ### 4.3 推送引擎、日志、同步、概括（已实现，t18）
 
@@ -121,8 +123,9 @@ docs/              文档（只允许 .md 入库）
   2. 站点不再接收该类型 → 有远程渠道就删除（归档型站点为禁用并归档，保留远程 ID），否则删掉记录；
   3. 站点停用 → 已推送的保持不变，渠道有修改时标「待同步」；其余标「已跳过：站点已停用」；
   4. base_url 不满足规则 → 有远程渠道就删除 / 归档，状态「已跳过：不符合站点规则：…」；
-  5. 否则按模板合并（`templatemerge`）后推送：没有远程渠道就创建（多 Key 渠道用 multi_to_single），有就更新；远程已归档的先 `EnableChannel`（恢复 + 启用）再更新，沿用原远程 ID；本地启停变化时同步远程启停。两边都没有模型 → 「失败」并写明原因。
-- 触发：渠道创建 / 编辑 / 启停 / 批量标签 → `ChannelSaved`（接收该类型的站点 + 已有记录的站点）；站点启停、可接收类型 / 规则、认证、地址变化 → `SiteChanged`（该站点所有相关渠道）。**模板增删改不自动重推**（设计：已推送的远程渠道不受影响），下次渠道变化或手动重试时生效。失败记录不自动重试。
+  5. 站点没有该类型的分组（`ErrNoGroup`）或没有接收的模型（`ErrNoAcceptedModels`）→ 与第 4 步相同处理（`skipSite`），原因「站点未配置分组」/「没有该站点接收的模型」；
+  6. 否则按模板生成推送内容（`templatemerge`）后推送：没有远程渠道就创建（多 Key 渠道用 multi_to_single），有就更新；远程已归档的先 `EnableChannel`（恢复 + 启用）再更新，沿用原远程 ID；本地启停变化时同步远程启停。渠道没有模型（旧数据）→ 「失败」并写明原因。
+- 触发：渠道创建 / 编辑 / 启停 / 批量标签 → `ChannelSaved`（接收该类型的站点 + 已有记录的站点）；站点启停、可接收类型 / 规则 / 分组、认证、地址变化以及模板保存 → `SiteChanged`（该站点所有相关渠道；请求体哈希不变的不会调用远程）。失败记录不自动重试。
 - 手动：`POST /api/channel/:id/push {site_id?}` 同步执行重试（不带 site_id 时重试所有未推送成功的）；被撤回的记录只有管理员能重新推送。`DELETE /api/channel/:id/push/:siteId`（管理员）撤回：删除 / 归档远程渠道，记录标「已撤回」，不再参与自动推送。
 - 删除：`kd_delete/start`（冻结渠道，返回有远程渠道的站点）→ 每个站点 `kd_delete/site`（new-api 删除；mangoglow 只能禁用归档，返回失败并说明）→ `kd_delete/finish`（没有远程渠道剩余才删本地，否则「删除部分失败」）。`DELETE /api/channel/:id` 和 `POST /api/channel/batch` 在服务端跑同样的流程，有站点失败就返回错误并保留本地渠道。冻结的渠道拒绝编辑、启停、批量标签、重试、重新推送。
 - 日志：每次远程 HTTP 调用（含重试、重新登录、mangoglow 的查询 / 轮询）写一条 `PushLog`，操作 create / update / delete / archive，触发方式 auto / manual_retry / admin_withdraw / user_delete，请求 / 响应摘要已脱敏。
@@ -142,10 +145,11 @@ docs/              文档（只允许 .md 入库）
 | `DELETE /api/channel/:id/push/:siteId` | 管理员 | 撤回 |
 | `GET /api/push_log/` | 供应商（只看自己的） | `p`、`page_size`、`keyword`、`site_id`、`owner_id`（管理员）、`operation`、`trigger`、`result`（success / failed）、`start_timestamp`、`end_timestamp`；另返回 `stats{total, success}` |
 | `GET /api/kd/overview`、`GET /api/kd/site_names` | 供应商（概括只算自己的） | 概括、站点名列表 |
-| `/api/site/*` | 管理员 | `GET/POST/PUT /api/site/`（PUT 只改出现的字段，凭据留空表示不改；`channel_types` + `type_rules` 保存前校验规则语法）、`GET/DELETE /api/site/:id`、`POST /api/site/test`、`POST /api/site/:id/test`、`POST /api/site/:id/sync`、`GET /api/site/:id/sync_logs`、`GET /api/site/templates`、`POST/PUT /api/site/:id/template`、`DELETE /api/site/:id/template/:tid` |
+| `/api/site/*` | 管理员 | `GET/POST/PUT /api/site/`（PUT 只改出现的字段，凭据留空表示不改；`channel_types` / `type_rules` / `type_groups` 保存前校验规则语法和分组必填，模板随类型同步创建 / 删除）、`GET/DELETE /api/site/:id`、`POST /api/site/test`、`POST /api/site/:id/test`、`POST /api/site/:id/sync`、`GET /api/site/:id/sync_logs`、`GET /api/site/templates`、`POST/PUT /api/site/:id/template`、`DELETE /api/site/:id/template/:tid` |
 
 - 站点凭据：`api_key` 方式提交 `credential` + `credential_user_id`，`password` 方式提交 `login_username` + `password`；响应只有 `credential_masked` / `password_masked`。删除站点会同时删除它的可接收类型、模板、推送记录、推送日志和同步记录，远程渠道不动。
-- 模板：前端提交平铺字段（`channel_type`、`group`、`models`、`priority`…），存进 `Template.Attributes`；每个站点每种类型一个，类型必须是站点接收的。
+- 模板：前端提交平铺字段（`channel_type`、`group`、`models`、`priority`…），存进 `Template.Attributes`；每个站点每种可接收类型恰好一个（勾选类型时随 `type_groups` 创建，取消勾选时删除，`DELETE` 接口拒绝），`group` 必填，`models` 是接收模型清单；编辑时不能换类型。保存后 `SiteChanged` 重新评估。
+- 渠道：`POST/PUT /api/channel/` 的 `models` 必填（去空格去重后为空 → HTTP 400），只写入供应商字段（`service.clearTemplateFields` 清掉模板字段），其余字段忽略不报错。
 - 未实现的 new-api 渠道接口（`/test`、`/tag/*`、`/update_balance`、`/fetch_models`、`/upstream_updates/*` 等）没有路由和策略，访问返回 403 / 404，前端已去掉对应入口。`/api/channel/models`、`/api/group/` 等只读兼容接口在 `controller/compat.go`，按 `model.ScopeOwnedBy` 只返回调用者自己渠道里的值。
 
 ### 4.4 前端

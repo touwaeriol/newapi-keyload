@@ -67,6 +67,7 @@ function retryLabel(p: PushRecord, t: TFunction): string {
 const FIELD_SOURCE_META: Record<MergedField['source'], { label: string; variant: 'blue' | 'purple' | 'neutral' }> = {
   supplier: { label: 'Supplier', variant: 'blue' },
   template: { label: 'Template', variant: 'purple' },
+  intersect: { label: 'Supplier ∩ accepted by site', variant: 'blue' },
   empty: { label: 'Not set', variant: 'neutral' },
 }
 
@@ -288,12 +289,12 @@ export function PushDetailSheet(props: {
   )
 }
 
-/** Final fields sent to the site; supplier values win, the template only fills empty ones. */
+/** Final fields sent to the site: models = supplier ∩ the site's accepted list, the rest from the template. */
 function MergedFields(props: { fields: MergedField[] }) {
   const { t } = useTranslation()
   return (
     <details className='mt-2 text-xs' data-testid='kd-merged-fields'>
-      <summary className='text-muted-foreground cursor-pointer select-none'>{t('Pushed fields (supplier values win, including 0 and group default; the template only fills fields that are truly empty)')}</summary>
+      <summary className='text-muted-foreground cursor-pointer select-none'>{t('Pushed fields (models: your models accepted by this site; group and the other fields: the site template)')}</summary>
       <table className='mt-1.5 w-full'>
         <tbody>
           {props.fields.map((f) => (
