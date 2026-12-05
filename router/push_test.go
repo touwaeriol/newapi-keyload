@@ -13,6 +13,7 @@ import (
 	"github.com/touwaeriol/newapi-keyload/constant"
 	"github.com/touwaeriol/newapi-keyload/model"
 	"github.com/touwaeriol/newapi-keyload/service"
+	"github.com/touwaeriol/newapi-keyload/service/authz"
 	"github.com/touwaeriol/newapi-keyload/service/push"
 	"github.com/touwaeriol/newapi-keyload/service/siteadapter"
 	"github.com/touwaeriol/newapi-keyload/testutil/fakesite"
@@ -439,4 +440,83 @@ func newPushFakeSite(t *testing.T, variant string) (*fakesite.Site, *httptest.Se
 	srv := httptest.NewServer(site)
 	t.Cleanup(srv.Close)
 	return site, srv
+}
+
+// The read-only endpoints kept for the reused new-api frontend have their own policy lines (they
+// must not rely on /api/channel/:id matching) and only expose the caller's own groups and models.
+func TestCompatEndpointsScopedToOwner(t *testing.T) {
+	e := setupPushTest(t)
+	_, srv := newPushFakeSite(t, "newapi")
+	siteId := e.createSite("主站 A", constant.SiteTypeNewAPI, srv, []int{1}, nil, constant.StatusEnabled)
+	e.mustCall(http.MethodPost, "/api/site/"+strconv.Itoa(siteId)+"/template", e.admin,
+		map[string]any{"name": "OpenAI 模板", "channel_type": 1, "models": "tpl-model", "group": "tpl-grp"}, nil)
+	e.createChannel(e.acme, map[string]any{"type": 1, "name": "acme-oai", "key": "sk-acme-key-00001", "models": "acme-model", "group": "acme-grp"})
+	e.createChannel(e.bob, map[string]any{"type": 1, "name": "bob-oai", "key": "sk-bob-key-000001", "models": "bob-model", "group": "bob-grp,vip"})
+
+	paths := []string{"/api/channel/models", "/api/channel/ops", "/api/group/", "/api/prefill_group", "/api/user/2fa/status", "/api/user/passkey"}
+	for _, path := range paths {
+		assert.Equal(t, http.StatusOK, e.status(http.MethodGet, path, e.acme, nil), path)
+		assert.Equal(t, http.StatusUnauthorized, e.status(http.MethodGet, path, "", nil), path)
+	}
+	enforcer, err := authz.Enforcer()
+	require.NoError(t, err)
+	for _, path := range paths {
+		has, err := enforcer.HasPolicy("supplier", path, "^GET$")
+		require.NoError(t, err)
+		assert.True(t, has, "%s needs its own policy line, not a /api/channel/:id side effect", path)
+	}
+
+	modelIds := func(token string) []string {
+		var models []struct {
+			Id string `json:"id"`
+		}
+		e.mustCall(http.MethodGet, "/api/channel/models", token, nil, &models)
+		ids := make([]string, 0, len(models))
+		for _, m := range models {
+			ids = append(ids, m.Id)
+		}
+		return ids
+	}
+	groups := func(token string) []string {
+		var out []string
+		e.mustCall(http.MethodGet, "/api/group/", token, nil, &out)
+		return out
+	}
+	assert.ElementsMatch(t, []string{"acme-model"}, modelIds(e.acme), "suppliers see neither other suppliers' nor template models")
+	assert.ElementsMatch(t, []string{"default", "acme-grp"}, groups(e.acme))
+	assert.ElementsMatch(t, []string{"bob-model"}, modelIds(e.bob))
+	assert.ElementsMatch(t, []string{"default", "bob-grp", "vip"}, groups(e.bob))
+	assert.ElementsMatch(t, []string{"acme-model", "bob-model", "tpl-model"}, modelIds(e.admin))
+	assert.ElementsMatch(t, []string{"default", "acme-grp", "bob-grp", "vip", "tpl-grp"}, groups(e.admin))
+}
+
+// Testing a draft (unsaved address or credential) reports the result but leaves the saved site's
+// connection status alone; only a test of the saved settings updates it.
+func TestSiteDraftTestKeepsSavedStatus(t *testing.T) {
+	e := setupPushTest(t)
+	_, srv := newPushFakeSite(t, "newapi")
+	siteId := e.createSite("主站 A", constant.SiteTypeNewAPI, srv, []int{1}, nil, constant.StatusEnabled)
+	testPath := "/api/site/" + strconv.Itoa(siteId) + "/test"
+	connStatus := func() string {
+		var site push.SiteView
+		e.mustCall(http.MethodGet, "/api/site/"+strconv.Itoa(siteId), e.admin, nil, &site)
+		return site.ConnStatus
+	}
+	require.Equal(t, "unknown", connStatus())
+
+	e.mustCall(http.MethodPost, testPath, e.admin, map[string]any{}, nil)
+	require.Equal(t, "ok", connStatus(), "a test of the saved settings updates the site")
+
+	// the drawer always resends the saved fields; only an unsaved credential makes it a draft
+	resp := e.call(http.MethodPost, testPath, e.admin, map[string]any{"type": constant.SiteTypeNewAPI, "auth_type": "api_key", "base_url": srv.URL, "credential_user_id": pushFakeUserID, "credential": "sk-wrong-draft-key-0001"}, nil)
+	assert.False(t, resp.Success)
+	assert.Equal(t, "ok", connStatus(), "a failed draft test must not mark the saved site as failed")
+
+	resp = e.call(http.MethodPost, testPath, e.admin, map[string]any{"base_url": "http://127.0.0.1:1"}, nil)
+	assert.False(t, resp.Success)
+	assert.Equal(t, "ok", connStatus(), "an unsaved address is a draft too")
+
+	resp = e.call(http.MethodPost, testPath, e.admin, map[string]any{"type": constant.SiteTypeNewAPI, "auth_type": "api_key", "base_url": srv.URL, "credential_user_id": pushFakeUserID}, nil)
+	assert.True(t, resp.Success, resp.Message)
+	assert.Equal(t, "ok", connStatus())
 }

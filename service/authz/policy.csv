@@ -14,6 +14,8 @@ p, supplier, /api/prefill_group, ^GET$
 p, supplier, /api/channel, ^(GET|POST|PUT)$
 p, supplier, /api/channel/, ^(GET|POST|PUT)$
 p, supplier, /api/channel/search, ^GET$
+p, supplier, /api/channel/models, ^GET$
+p, supplier, /api/channel/ops, ^GET$
 p, supplier, /api/channel/kd_meta, ^GET$
 p, supplier, /api/channel/push_preview, ^GET$
 p, supplier, /api/channel/status/batch, ^POST$

@@ -35,7 +35,6 @@ import {
   KeyRound,
   Loader2,
   Server,
-  Sparkles,
   Trash2,
   Copy,
   FileText,
@@ -135,7 +134,6 @@ import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth-store'
 
 import {
-  fetchModels,
   getAllModels,
   getChannel,
   getChannelKey,
@@ -173,8 +171,6 @@ import {
   getKeyPromptForType,
   parseModelsString,
   formatModelsArray,
-  extractRedirectModels,
-  extractMappingSourceModels,
   hasModelConfigChanged,
   findMissingModelsInMapping,
   validateModelMappingJson,
@@ -187,7 +183,6 @@ import {
 import type { Channel } from '../../types'
 import { useChannels } from '../channels-provider'
 import { AdvancedCustomEditorDialog } from '../dialogs/advanced-custom-editor-dialog'
-import { FetchModelsDialog } from '../dialogs/fetch-models-dialog'
 import {
   MissingModelsConfirmationDialog,
   type MissingModelsAction,
@@ -641,7 +636,6 @@ export function ChannelMutateDrawer({
     ADMIN_PERMISSION_ACTIONS.BIND
   )
   const canRevealChannelKey = currentUser?.role === ROLE.SUPER_ADMIN
-  const [fetchModelsDialogOpen, setFetchModelsDialogOpen] = useState(false)
   const [channelKey, setChannelKey] = useState<string | null>(null)
   const [isChannelKeyLoading, setIsChannelKeyLoading] = useState(false)
   const [isCodexCredentialRefreshing, setIsCodexCredentialRefreshing] =
@@ -790,9 +784,6 @@ export function ChannelMutateDrawer({
   const currentUpstreamModelUpdateIgnoredModels = form.watch(
     'upstream_model_update_ignored_models'
   )
-  const shouldPreviewUnsavedModels =
-    !isEditing ||
-    (currentType === CHANNEL_TYPE_ADVANCED_CUSTOM && canEditSensitive)
   const {
     unlocked: doubaoApiEditUnlocked,
     handleClick: handleApiConfigSecretClick,
@@ -1183,18 +1174,6 @@ export function ChannelMutateDrawer({
     },
   ]
 
-  // Extract redirect models from model_mapping (target values)
-  const redirectModelList = useMemo(
-    () => extractRedirectModels(currentModelMapping || ''),
-    [currentModelMapping]
-  )
-
-  // Extract source keys from model_mapping (models being remapped FROM)
-  const redirectModelKeyList = useMemo(
-    () => extractMappingSourceModels(currentModelMapping || ''),
-    [currentModelMapping]
-  )
-
   // Transform models to multi-select options
   const modelOptions = useMemo(() => {
     const allModels = new Set([...allModelsList, ...currentModelsArray])
@@ -1484,57 +1463,6 @@ export function ChannelMutateDrawer({
     },
     [currentModelsArray, form]
   )
-
-  // Handle fetching models from upstream
-  const handleFetchModels = useCallback(async () => {
-    const type = form.getValues('type')
-
-    if (!MODEL_FETCHABLE_TYPES.has(type)) {
-      toast.error(t('This channel type does not support fetching models'))
-      return
-    }
-
-    if (!isEditing && !canEditSensitive) {
-      toast.error(t("You don't have necessary permission"))
-      return
-    }
-
-    // Advanced Custom may use a model discovery route with no authentication.
-    if (!isEditing && type !== CHANNEL_TYPE_ADVANCED_CUSTOM) {
-      const key = form.getValues('key')
-      if (!key?.trim()) {
-        toast.error(t('Please enter API key first'))
-        return
-      }
-    }
-
-    setFetchModelsDialogOpen(true)
-  }, [isEditing, canEditSensitive, form, t])
-
-  const formPreviewFetcher = useCallback(async (): Promise<string[]> => {
-    if (!canEditSensitive) {
-      throw new Error(t("You don't have necessary permission"))
-    }
-    const type = form.getValues('type')
-    const editingAdvancedCustom =
-      isEditing && type === CHANNEL_TYPE_ADVANCED_CUSTOM
-    if (editingAdvancedCustom && channelId === null) {
-      throw new Error(t('No channel selected'))
-    }
-    const response = await fetchModels({
-      type,
-      key: isEditing ? undefined : form.getValues('key'),
-      channel_id: editingAdvancedCustom ? channelId || undefined : undefined,
-      base_url: form.getValues('base_url') || '',
-      advanced_custom: form.getValues('advanced_custom'),
-      header_override: form.getValues('header_override'),
-      proxy: form.getValues('proxy'),
-    })
-    if (response.success && response.data) {
-      return response.data
-    }
-    throw new Error(response.message || t('No models fetched from upstream'))
-  }, [canEditSensitive, channelId, form, isEditing, t])
 
   // Handle model operations
   const handleFillRelatedModels = useCallback(() => {
@@ -3536,30 +3464,6 @@ export function ChannelMutateDrawer({
                                   />
                                   {t('Fill All Models')}
                                 </Button>
-                                {MODEL_FETCHABLE_TYPES.has(currentType) && (
-                                  <>
-                                    <Button
-                                      type='button'
-                                      variant='outline'
-                                      size='sm'
-                                      onClick={handleFetchModels}
-                                      disabled={!isEditing && !canEditSensitive}
-                                    >
-                                      <Sparkles
-                                        className='mr-2 h-4 w-4'
-                                        aria-hidden='true'
-                                      />
-                                      {t('Fetch from Upstream')}
-                                    </Button>
-                                    {!isEditing && !canEditSensitive && (
-                                      <span className='text-muted-foreground basis-full text-xs'>
-                                        {t(
-                                          'No permission to perform this action'
-                                        )}
-                                      </span>
-                                    )}
-                                  </>
-                                )}
                                 <Button
                                   type='button'
                                   variant='outline'
@@ -4989,23 +4893,6 @@ export function ChannelMutateDrawer({
         />
       )}
 
-      {/* Fetch Models Dialog */}
-      <FetchModelsDialog
-        open={fetchModelsDialogOpen}
-        onOpenChange={setFetchModelsDialogOpen}
-        onModelsSelected={(models) => {
-          form.setValue('models', formatModelsArray(models))
-        }}
-        redirectModels={redirectModelList}
-        redirectSourceModels={redirectModelKeyList}
-        customFetcher={
-          shouldPreviewUnsavedModels ? formPreviewFetcher : undefined
-        }
-        channelName={
-          shouldPreviewUnsavedModels ? currentName?.trim() : undefined
-        }
-        existingModelsOverride={currentModelsArray}
-      />
 
       <SecureVerificationDialog
         open={verificationOpen}

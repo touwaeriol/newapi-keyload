@@ -146,7 +146,7 @@ docs/              文档（只允许 .md 入库）
 
 - 站点凭据：`api_key` 方式提交 `credential` + `credential_user_id`，`password` 方式提交 `login_username` + `password`；响应只有 `credential_masked` / `password_masked`。删除站点会同时删除它的可接收类型、模板、推送记录、推送日志和同步记录，远程渠道不动。
 - 模板：前端提交平铺字段（`channel_type`、`group`、`models`、`priority`…），存进 `Template.Attributes`；每个站点每种类型一个，类型必须是站点接收的。
-- 未实现的 new-api 渠道接口（`/api/channel/models`、`/test`、`/tag/*`、`/update_balance`、`/fetch_models`、`/upstream_updates/*` 等）没有路由和策略，访问返回 403 / 404。
+- 未实现的 new-api 渠道接口（`/test`、`/tag/*`、`/update_balance`、`/fetch_models`、`/upstream_updates/*` 等）没有路由和策略，访问返回 403 / 404，前端已去掉对应入口。`/api/channel/models`、`/api/group/` 等只读兼容接口在 `controller/compat.go`，按 `model.ScopeOwnedBy` 只返回调用者自己渠道里的值。
 
 ### 4.4 前端
 - `web/` 来自 new-api `web/`（基线 new-api main `eb99ab1b4`）+ 原型补丁 `keyload-ui-v3-src.patch`；原型假后端（`src/mock`）、演示账号、boot-guard、hash 路由、设计说明页等原型专用代码已删除，全部请求走真实 `/api/*`。语言包、渠道图标（`@lobehub/icons`）、VChart 图表都恢复为 new-api 原实现。
