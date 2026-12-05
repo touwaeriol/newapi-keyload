@@ -18,10 +18,40 @@ func fieldsByName(fields []MergedField) map[string]MergedField {
 	return out
 }
 
+func TestAcceptedModels(t *testing.T) {
+	cases := []struct {
+		name     string
+		supplier string
+		accept   string
+		want     []string
+	}{
+		{"empty list accepts every model", "gpt-4o, claude-3 ,gpt-4o", "", []string{"gpt-4o", "claude-3"}},
+		{"exact match keeps supplier order", "c,b,a", "a,b", []string{"b", "a"}},
+		{"prefix wildcard", "gpt-4o,gpt-4o-mini,gpt-4.1,o1", "gpt-4o*,o1", []string{"gpt-4o", "gpt-4o-mini", "o1"}},
+		{"dash prefix wildcard", "gpt-4o,gpt-4o-mini,gpt-4o-2024", "gpt-4o-*", []string{"gpt-4o-mini", "gpt-4o-2024"}},
+		{"case sensitive like new-api", "GPT-4o,gpt-4o", "gpt-4o", []string{"gpt-4o"}},
+		{"lone star accepts all", "a,b", "*", []string{"a", "b"}},
+		{"no overlap", "a,b", "c,d-*", []string{}},
+		{"duplicates and blanks dropped", "a,,a, b ,\nb", "a,b", []string{"a", "b"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, AcceptedModels(tc.supplier, tc.accept))
+		})
+	}
+}
+
+func TestValidateAcceptedModels(t *testing.T) {
+	require.NoError(t, ValidateAcceptedModels(""))
+	require.NoError(t, ValidateAcceptedModels("gpt-4o, gpt-4o-*, *"))
+	assert.ErrorContains(t, ValidateAcceptedModels("gpt-*-mini"), "只支持末尾的 *")
+	assert.Error(t, ValidateAcceptedModels("*gpt"))
+}
+
 func TestMerge(t *testing.T) {
 	fullTemplate := &Attributes{
-		Models:            ptr("gpt-4o,gpt-4o-mini"),
-		Group:             ptr("vip"),
+		Models:            ptr("gpt-4o-*,o1"),
+		Group:             ptr(" vip , default ,vip"),
 		ModelMapping:      ptr(`{"a":"b"}`),
 		Priority:          ptr(int64(5)),
 		Weight:            ptr(uint(10)),
@@ -33,124 +63,70 @@ func TestMerge(t *testing.T) {
 		HeaderOverride:    ptr(`{"X-A":"1"}`),
 	}
 
-	cases := []struct {
-		name     string
-		channel  model.Channel
-		tmpl     *Attributes
-		wantErr  error
-		expected map[string]MergedField // only the fields asserted
-		check    func(t *testing.T, ch model.Channel)
-	}{
-		{
-			name:    "template fills every empty field",
-			channel: model.Channel{Name: "c", Key: "k"},
-			tmpl:    fullTemplate,
-			expected: map[string]MergedField{
-				"models":   {Field: "models", Value: "gpt-4o,gpt-4o-mini", Source: SourceTemplate},
-				"group":    {Field: "group", Value: "vip", Source: SourceTemplate},
-				"priority": {Field: "priority", Value: "5", Source: SourceTemplate},
-				"weight":   {Field: "weight", Value: "10", Source: SourceTemplate},
-				"auto_ban": {Field: "auto_ban", Value: "0", Source: SourceTemplate},
-				"tag":      {Field: "tag", Value: "tpl-tag", Source: SourceTemplate},
-			},
-			check: func(t *testing.T, ch model.Channel) {
-				assert.Equal(t, "gpt-4o,gpt-4o-mini", ch.Models)
-				assert.Equal(t, "vip", ch.Group)
-				require.NotNil(t, ch.Priority)
-				assert.Equal(t, int64(5), *ch.Priority)
-				require.NotNil(t, ch.Weight)
-				assert.Equal(t, uint(10), *ch.Weight)
-				require.NotNil(t, ch.HeaderOverride)
-				assert.Equal(t, `{"X-A":"1"}`, *ch.HeaderOverride)
-			},
-		},
-		{
-			name: "supplier values win, including 0 and group default",
-			channel: model.Channel{
-				Models: "claude-3", Group: "default", Priority: ptr(int64(0)), Weight: ptr(uint(0)),
-				AutoBan: ptr(1), Tag: ptr("mine"), ModelMapping: ptr("{}"),
-			},
-			tmpl: fullTemplate,
-			expected: map[string]MergedField{
-				"models":        {Field: "models", Value: "claude-3", Source: SourceSupplier},
-				"group":         {Field: "group", Value: "default", Source: SourceSupplier},
-				"priority":      {Field: "priority", Value: "0", Source: SourceSupplier},
-				"weight":        {Field: "weight", Value: "0", Source: SourceSupplier},
-				"auto_ban":      {Field: "auto_ban", Value: "1", Source: SourceSupplier},
-				"tag":           {Field: "tag", Value: "mine", Source: SourceSupplier},
-				"model_mapping": {Field: "model_mapping", Value: "{}", Source: SourceSupplier},
-				"test_model":    {Field: "test_model", Value: "gpt-4o-mini", Source: SourceTemplate},
-			},
-			check: func(t *testing.T, ch model.Channel) {
-				assert.Equal(t, int64(0), *ch.Priority)
-				assert.Equal(t, uint(0), *ch.Weight)
-				assert.Equal(t, "default", ch.Group)
-			},
-		},
-		{
-			name:    "empty strings count as not filled",
-			channel: model.Channel{Models: "m1", Tag: ptr(""), TestModel: ptr("")},
-			tmpl:    &Attributes{Tag: ptr("t"), TestModel: ptr("")},
-			expected: map[string]MergedField{
-				"tag":        {Field: "tag", Value: "t", Source: SourceTemplate},
-				"test_model": {Field: "test_model", Value: "", Source: SourceEmpty},
-			},
-		},
-		{
-			name:    "no template: empty fields stay empty, group defaults",
-			channel: model.Channel{Models: "m1"},
-			tmpl:    nil,
-			expected: map[string]MergedField{
-				"group":    {Field: "group", Value: "default", Source: SourceEmpty},
-				"priority": {Field: "priority", Value: "", Source: SourceEmpty},
-				"weight":   {Field: "weight", Value: "", Source: SourceEmpty},
-			},
-			check: func(t *testing.T, ch model.Channel) {
-				assert.Equal(t, "default", ch.Group)
-				assert.Nil(t, ch.Priority)
-				assert.Nil(t, ch.Weight)
-			},
-		},
-		{
-			name:    "neither side has models",
-			channel: model.Channel{Group: "g"},
-			tmpl:    &Attributes{Tag: ptr("t"), Models: ptr("")},
-			wantErr: ErrNoModels,
-		},
-	}
+	t.Run("template decides every advanced field; channel leftovers are ignored", func(t *testing.T) {
+		ch := model.Channel{
+			Name: "c", Key: "k", Models: "o1,gpt-4o-mini,claude,gpt-4o-mini", Group: "supplier-grp",
+			Priority: ptr(int64(99)), Weight: ptr(uint(1)), TestModel: ptr("x"), AutoBan: ptr(1),
+			ModelMapping: ptr(`{"x":"y"}`), Setting: ptr(`{"proxy":"http://p"}`), OtherSettings: `{"a":1}`,
+		}
+		res, err := Merge(&ch, fullTemplate)
+		require.NoError(t, err)
+		out := res.Channel
+		assert.Equal(t, "o1,gpt-4o-mini", out.Models, "intersection in supplier order without duplicates")
+		assert.Equal(t, "vip,default", out.Group)
+		require.NotNil(t, out.Priority)
+		assert.Equal(t, int64(5), *out.Priority)
+		require.NotNil(t, out.Weight)
+		assert.Equal(t, uint(10), *out.Weight)
+		require.NotNil(t, out.AutoBan)
+		assert.Equal(t, 0, *out.AutoBan)
+		assert.Equal(t, `{"a":"b"}`, *out.ModelMapping, "the mapping is pushed as is")
+		assert.Equal(t, "gpt-4o-mini", *out.TestModel)
+		assert.Equal(t, "tpl-tag", *out.Tag, "an empty supplier tag is filled from the template")
+		assert.Nil(t, out.Setting)
+		assert.Empty(t, out.OtherSettings)
+		assert.Equal(t, "supplier-grp", ch.Group, "the input channel is not modified")
 
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			original := tc.channel
-			res, err := Merge(&tc.channel, tc.tmpl)
-			if tc.wantErr != nil {
-				assert.ErrorIs(t, err, tc.wantErr)
-				return
-			}
-			require.NoError(t, err)
-			assert.Equal(t, original, tc.channel, "input channel must not be modified")
-			got := fieldsByName(res.Fields)
-			for name, want := range tc.expected {
-				assert.Equal(t, want, got[name], name)
-			}
-			if tc.check != nil {
-				tc.check(t, res.Channel)
-			}
-		})
-	}
+		fields := fieldsByName(res.Fields)
+		assert.Equal(t, MergedField{Field: "models", Value: "o1,gpt-4o-mini", Source: SourceIntersect}, fields["models"])
+		assert.Equal(t, MergedField{Field: "group", Value: "vip,default", Source: SourceTemplate}, fields["group"])
+		assert.Equal(t, MergedField{Field: "priority", Value: "5", Source: SourceTemplate}, fields["priority"])
+		assert.Equal(t, SourceTemplate, fields["tag"].Source)
+	})
+
+	t.Run("supplier tag wins; template gaps clear channel values", func(t *testing.T) {
+		ch := model.Channel{Models: "m1", Tag: ptr("mine"), Priority: ptr(int64(3)), ModelMapping: ptr(`{"x":"y"}`)}
+		res, err := Merge(&ch, &Attributes{Group: ptr("g")})
+		require.NoError(t, err)
+		assert.Equal(t, "mine", *res.Channel.Tag)
+		assert.Nil(t, res.Channel.Priority)
+		assert.Nil(t, res.Channel.ModelMapping)
+		fields := fieldsByName(res.Fields)
+		assert.Equal(t, SourceSupplier, fields["tag"].Source)
+		assert.Equal(t, SourceEmpty, fields["priority"].Source)
+		assert.Equal(t, "m1", res.Channel.Models, "an empty accepted list takes every model")
+	})
+
+	t.Run("errors", func(t *testing.T) {
+		_, err := Merge(&model.Channel{Models: "m1"}, nil)
+		assert.ErrorIs(t, err, ErrNoGroup)
+		_, err = Merge(&model.Channel{Models: "m1"}, &Attributes{Group: ptr(" , ")})
+		assert.ErrorIs(t, err, ErrNoGroup)
+		_, err = Merge(&model.Channel{Models: " "}, &Attributes{Group: ptr("g")})
+		assert.ErrorIs(t, err, ErrNoModels)
+		_, err = Merge(&model.Channel{Models: "claude"}, fullTemplate)
+		assert.ErrorIs(t, err, ErrNoAcceptedModels)
+	})
 }
 
 func TestParseAttributes(t *testing.T) {
-	attrs, err := ParseAttributes(`{"models":"m","priority":0,"weight":null,"name_rule":"{supplier}-{seq}"}`)
+	attrs, err := ParseAttributes("")
 	require.NoError(t, err)
-	require.NotNil(t, attrs.Priority)
-	assert.Equal(t, int64(0), *attrs.Priority, "explicit 0 in a template is a value")
-	assert.Nil(t, attrs.Weight)
-
-	empty, err := ParseAttributes("")
+	assert.Nil(t, attrs.Group)
+	attrs, err = ParseAttributes(`{"group":"vip","models":"a-*","name_rule":"x"}`)
 	require.NoError(t, err)
-	assert.Nil(t, empty.Models)
-
-	_, err = ParseAttributes("{bad")
+	assert.Equal(t, "vip", *attrs.Group)
+	assert.Equal(t, "a-*", *attrs.Models)
+	_, err = ParseAttributes("{")
 	assert.Error(t, err)
 }

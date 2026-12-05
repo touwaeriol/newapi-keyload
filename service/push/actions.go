@@ -8,6 +8,7 @@ import (
 	"github.com/touwaeriol/newapi-keyload/constant"
 	"github.com/touwaeriol/newapi-keyload/model"
 	"github.com/touwaeriol/newapi-keyload/service/baseurlrule"
+	"github.com/touwaeriol/newapi-keyload/service/templatemerge"
 )
 
 var (
@@ -174,18 +175,22 @@ func (e *Engine) Withdraw(ch *model.Channel, siteId int) error {
 
 // PlanItem is one site in the "will be pushed to" preview.
 type PlanItem struct {
-	SiteId       int     `json:"site_id"`
-	SiteName     string  `json:"site_name"`
-	Eligible     bool    `json:"eligible"`
-	Reason       string  `json:"reason"`
-	TemplateId   *int    `json:"template_id"`
-	TemplateName *string `json:"template_name"`
-	Rule         string  `json:"rule"`
-	Withdrawn    bool    `json:"withdrawn,omitempty"`
+	SiteId       int      `json:"site_id"`
+	SiteName     string   `json:"site_name"`
+	Eligible     bool     `json:"eligible"`
+	Reason       string   `json:"reason"`
+	TemplateId   *int     `json:"template_id"`
+	TemplateName *string  `json:"template_name"`
+	Rule         string   `json:"rule"`
+	Group        string   `json:"group"`         // the template's groups ("" = not configured)
+	AcceptModels string   `json:"accept_models"` // the site's accepted model list ("" = all)
+	Models       []string `json:"models"`        // models that would be pushed (supplier ∩ accepted)
+	Withdrawn    bool     `json:"withdrawn,omitempty"`
 }
 
-// Preview lists the sites accepting channelType and whether a channel with baseURL would be pushed.
-func Preview(channelType int, baseURL *string, channelId int) ([]PlanItem, error) {
+// Preview lists the sites accepting channelType and what a channel with baseURL and models would
+// get on each: the pushed models and group, or the skip reason (same order of checks as reconcile).
+func Preview(channelType int, baseURL *string, models string, channelId int) ([]PlanItem, error) {
 	var accepts []model.SiteChannelType
 	if err := model.DB.Where("channel_type = ?", channelType).Order("site_id").Find(&accepts).Error; err != nil {
 		return nil, err
@@ -200,7 +205,20 @@ func Preview(channelType int, baseURL *string, channelId int) ([]PlanItem, error
 		if rule == "" {
 			rule = baseurlrule.DefaultRule
 		}
-		item := PlanItem{SiteId: site.Id, SiteName: site.Name, Rule: rule}
+		item := PlanItem{SiteId: site.Id, SiteName: site.Name, Rule: rule, Models: []string{}}
+		var attrs *templatemerge.Attributes
+		tmpl := &model.Template{}
+		if found, _ := findOne(model.DB.Where("site_id = ? AND channel_type = ?", site.Id, channelType), tmpl); found {
+			item.TemplateId, item.TemplateName = &tmpl.Id, &tmpl.Name
+			if parsed, err := templatemerge.ParseAttributes(tmpl.Attributes); err == nil {
+				attrs = parsed
+				item.Group = templatemerge.TemplateGroup(attrs)
+				if attrs.Models != nil {
+					item.AcceptModels = *attrs.Models
+				}
+			}
+		}
+		item.Models = templatemerge.AcceptedModels(models, item.AcceptModels)
 		ok, err := baseurlrule.Check(a.BaseURLRule, baseURL)
 		switch {
 		case !site.Enabled():
@@ -209,12 +227,13 @@ func Preview(channelType int, baseURL *string, channelId int) ([]PlanItem, error
 			item.Reason = "站点规则有误：" + err.Error()
 		case !ok:
 			item.Reason = RuleReason(a.BaseURLRule)
+		case item.Group == "":
+			item.Reason = ReasonNoGroup
+		case len(templatemerge.SplitList(models)) > 0 && len(item.Models) == 0:
+			item.Reason = ReasonNoAcceptedModels
 		default:
+			// no models typed yet: the site is eligible, the drawer asks for models
 			item.Eligible = true
-		}
-		tmpl := &model.Template{}
-		if found, _ := findOne(model.DB.Where("site_id = ? AND channel_type = ?", site.Id, channelType), tmpl); found {
-			item.TemplateId, item.TemplateName = &tmpl.Id, &tmpl.Name
 		}
 		if channelId > 0 {
 			var withdrawn int64

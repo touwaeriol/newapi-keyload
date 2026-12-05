@@ -3,6 +3,7 @@ package controller
 import (
 	"errors"
 	"io"
+	"net/http"
 	"strconv"
 	"strings"
 
@@ -98,7 +99,7 @@ func AddChannel(c *gin.Context) {
 	}
 	channels, err := service.CreateChannels(req, middleware.GetUserId(c))
 	if err != nil {
-		common.ApiError(c, err)
+		channelSaveError(c, err)
 		return
 	}
 	ids := make([]int, 0, len(channels))
@@ -118,10 +119,19 @@ func UpdateChannel(c *gin.Context) {
 	}
 	ch, err := service.UpdateChannel(middleware.OwnerScope(c), patch, present)
 	if err != nil {
-		common.ApiError(c, err)
+		channelSaveError(c, err)
 		return
 	}
 	common.ApiSuccess(c, ch)
+}
+
+// channelSaveError answers a failed channel save; missing models is a client error (HTTP 400).
+func channelSaveError(c *gin.Context, err error) {
+	if errors.Is(err, service.ErrChannelModelsEmpty) {
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": err.Error()})
+		return
+	}
+	common.ApiError(c, err)
 }
 
 // UpdateChannelStatus handles POST /api/channel/:id/status {status}.
@@ -261,7 +271,7 @@ func GetPushPreview(c *gin.Context) {
 		}
 	}
 	baseURL := c.Query("base_url")
-	items, err := push.Preview(typ, &baseURL, channelId)
+	items, err := push.Preview(typ, &baseURL, c.Query("models"), channelId)
 	if err != nil {
 		common.ApiError(c, err)
 		return
